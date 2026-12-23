@@ -86,7 +86,8 @@ function shellHtml() {
     <div class="no-track" id="playerEmpty" hidden>
       <div class="empty-disc">${svgs.note}</div>
       <h2>No hay música sonando</h2>
-      <p>Ve a la biblioteca para reproducir algo.</p>
+      <p>Elegí una canción de tu biblioteca.</p>
+      <button type="button" class="btn-demo-primary" id="btnGoLibrary">Ir a la biblioteca</button>
     </div>
 
     <div id="playerMain" hidden>
@@ -153,6 +154,7 @@ function bindControls(): void {
   const on = (id: string, event: string, handler: (e: Event) => void) =>
     qsOrNull(view, `#${id}`)?.addEventListener(event, handler, { signal });
 
+  on('btnGoLibrary', 'click', () => window.__musikNavigate('library'));
   on('btnPlayPause', 'click', () => audioEngine.togglePlay());
   on('btnPrev', 'click', () => audioEngine.previous());
   on('btnNext', 'click', () => audioEngine.next());

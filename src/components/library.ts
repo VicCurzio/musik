@@ -108,6 +108,8 @@ let route: LibraryRoute = { type: 'root', tab: 'all', value: null };
 let renderedTracks: Track[] = [];
 /** The stored library could not be read: it is not empty, it is out of reach. */
 let libraryUnavailable = false;
+/** One import at a time: two at once would save the same song twice. */
+let importing = false;
 let chunkObserver: IntersectionObserver | null = null;
 
 const svgs = {
@@ -356,6 +358,10 @@ export async function handleImport(
     showToast('No pudimos abrir tu biblioteca: reintentá antes de importar', 'error');
     return;
   }
+  if (importing) {
+    showToast('Esperá a que termine la importación en curso', 'error');
+    return;
+  }
 
   const all: File[] = Array.from(fileList);
   const files = all.filter(isAudioFile);
@@ -365,6 +371,7 @@ export async function handleImport(
     return;
   }
 
+  importing = true;
   overlay.classList.add('visible');
   try {
     await importFiles(all, files, overlay);
@@ -374,7 +381,10 @@ export async function handleImport(
     showToast('No se pudo completar la importación', 'error');
   } finally {
     // Whatever happens, never leave the spinner covering the app.
+    importing = false;
     overlay.classList.remove('visible');
+    // The screen it belonged to is gone (the user went back meanwhile).
+    if (overlay !== overlayRef) overlay.remove();
   }
 
   await loadState();
@@ -550,7 +560,7 @@ async function seedDemoExtras() {
  * @returns {Promise<number>} cuántas pistas se agregaron
  */
 export async function loadDemoLibrary({ silent = false } = {}) {
-  if (libraryUnavailable) return 0;
+  if (libraryUnavailable || importing) return 0;
 
   const existingKeys = new Set(audioEngine.tracks.map((t) => t.key));
   if (DEMO_TRACK_KEYS.every((key) => existingKeys.has(key))) {
@@ -561,6 +571,7 @@ export async function loadDemoLibrary({ silent = false } = {}) {
   const ownOverlay = !overlayRef;
   const overlay = overlayRef || createImportOverlay();
 
+  importing = true;
   overlay.classList.add('visible');
   const textEl = qs(overlay, '.import-text');
   const detailEl = qs(overlay, '.import-detail');
@@ -593,8 +604,9 @@ export async function loadDemoLibrary({ silent = false } = {}) {
     showToast('No se pudieron crear las canciones de ejemplo', 'error');
     return 0;
   } finally {
+    importing = false;
     overlay.classList.remove('visible');
-    if (ownOverlay) overlay.remove();
+    if (ownOverlay || overlay !== overlayRef) overlay.remove();
     if (containerRef) {
       await loadState();
       renderContent();
@@ -1798,8 +1810,8 @@ export function destroyLibrary() {
   renderedTracks = [];
   containerRef = null;
 
-  overlayRef?.remove();
+  // An import in progress keeps its progress on screen, and removes it itself.
+  if (!importing) qsa(document, '.import-overlay').forEach((el) => el.remove());
   overlayRef = null;
-  qsa(document, '.import-overlay').forEach((el) => el.remove());
   closeAllOverlays();
 }

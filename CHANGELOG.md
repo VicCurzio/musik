@@ -30,6 +30,8 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 - Importar los mismos archivos sueltos y por carpeta ya no los duplica.
 - Buscar un artista, álbum, género o carpeta que no existe dice que no hay resultados.
 - La barra espaciadora aprieta el botón elegido con Tab en vez de pausar la música, y los atajos no actúan con un menú abierto.
+- Volver atrás durante una importación ya no esconde el progreso.
+- El reproductor vacío tiene un botón para ir a la biblioteca.
 - Los avisos largos se leen completos en el teléfono.
 
 ## [1.5.0] - 2026-12-23

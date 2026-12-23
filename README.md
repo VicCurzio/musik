@@ -66,7 +66,7 @@ Dos cosas que dejó la conversión y conviene respetar:
 
 | | |
 |---|---|
-| Node | 22 o superior (es la versión con la que compila Actions) |
+| Node | 22.22.2 o superior (Actions compila con la 22) |
 | Base de datos | no usa: la biblioteca vive en IndexedDB, en el navegador |
 | Servicios externos | ninguno, no hay variables de entorno |
 
