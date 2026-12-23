@@ -31,7 +31,7 @@ export function showTrackPicker(title: string, tracks: Track[]): Promise<string[
           </div>
           <button type="button" class="queue-clear" data-role="all"></button>
         </div>
-        <input type="text" class="musik-dialog-input" placeholder="Buscar canción, artista o álbum..." autocomplete="off">
+        <input type="text" class="musik-dialog-input" aria-label="Buscar canciones para agregar" placeholder="Buscar canción, artista o álbum..." autocomplete="off">
         <div class="queue-list picker-list"></div>
         <button type="button" class="picker-confirm" data-role="ok"></button>
         <button type="button" class="action-sheet-item action-cancel">Cancelar</button>

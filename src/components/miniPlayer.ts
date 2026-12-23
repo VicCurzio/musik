@@ -19,10 +19,10 @@ export function renderMiniPlayer(container: HTMLElement): void {
       <div class="mini-progress-bar" id="miniProgress" style="width: 0%"></div>
     </div>
     <div class="mini-artwork" id="miniArtwork"></div>
-    <div class="mini-info">
-      <div class="mini-title" id="miniTitle"></div>
-      <div class="mini-artist" id="miniArtist"></div>
-    </div>
+    <button type="button" class="mini-info row-open">
+      <span class="mini-title" id="miniTitle"></span>
+      <span class="mini-artist" id="miniArtist"></span>
+    </button>
     <div class="mini-controls">
       <button type="button" id="miniPlayPause" aria-label="Reproducir">${svgs.play}</button>
       <button type="button" id="miniNext" aria-label="Siguiente">${svgs.next}</button>
@@ -54,10 +54,12 @@ export function updateMiniPlayer(): void {
   // Hidden when nothing is loaded, or when the full player is on screen.
   if (!track || window.location.hash.startsWith('#player')) {
     el.classList.remove('visible');
+    el.inert = true;
     return;
   }
 
   el.classList.add('visible');
+  el.inert = false;
 
   const artEl = qs(el, '#miniArtwork');
   const existingSrc = qsOrNull<HTMLImageElement>(artEl, 'img')?.getAttribute('src') || '';

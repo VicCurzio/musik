@@ -28,6 +28,7 @@ import {
   loadDemoLibrary,
   markLibraryUnavailable,
 } from './components/library';
+import { hasOpenOverlay } from './components/dialogs';
 import { showWhatsNewIfUpdated } from './components/whatsNew';
 import { applyTheme, ACCENTS, type AccentKey } from './utils/theme';
 import { overlayRoot } from './utils/overlayRoot';
@@ -75,21 +76,21 @@ function initApp() {
   if (!app) return;
 
   app.innerHTML = `
-    <div id="view-container"></div>
+    <div id="view-container" tabindex="-1"></div>
     <div id="mini-player-container"></div>
     <nav class="bottom-nav">
-      <div class="nav-item" data-view="library">
+      <button type="button" class="nav-item" data-view="library">
         ${icons.library}
         <span>Biblioteca</span>
-      </div>
-      <div class="nav-item" data-view="player">
+      </button>
+      <button type="button" class="nav-item" data-view="player">
         ${icons.player}
         <span>Reproductor</span>
-      </div>
-      <div class="nav-item" data-view="settings">
+      </button>
+      <button type="button" class="nav-item" data-view="settings">
         ${icons.settings}
         <span>Ajustes</span>
-      </div>
+      </button>
     </nav>
   `;
 
@@ -167,11 +168,18 @@ function renderRoute() {
   }
 
   for (const item of qsa(document, '.bottom-nav .nav-item')) {
-    item.classList.toggle('active', item.dataset.view === route.view);
+    const isCurrent = item.dataset.view === route.view;
+    item.classList.toggle('active', isCurrent);
+    if (isCurrent) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   }
 
   const container = document.getElementById('view-container');
   if (!container) return;
+
+  const focused = document.activeElement;
+  const hadFocus = container.contains(focused);
+  const wasTab = !!focused?.matches('.library-tab');
 
   container.innerHTML = '';
   if (!sameView) container.scrollTop = 0;
@@ -180,6 +188,12 @@ function renderRoute() {
   if (!viewConfig) return;
 
   viewConfig.render(container, route.params);
+  // The focused element went away with the old screen: without this, a keyboard
+  // user would be sent back to the top of the page.
+  if (hadFocus) {
+    const tab = wasTab ? container.querySelector<HTMLElement>('.library-tab.active') : null;
+    (tab ?? container).focus({ preventScroll: true });
+  }
   currentRoute = route;
   currentDestroyFn = viewConfig.destroy;
   updateMiniPlayer();
@@ -207,6 +221,7 @@ export function showToast(message: string, type: 'success' | 'error' = 'success'
 
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
+  toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
   toast.textContent = message;
   overlayRoot().appendChild(toast);
 
@@ -224,16 +239,30 @@ export function showToast(message: string, type: 'success' | 'error' = 'success'
 
 // ----- Keyboard shortcuts (desktop) -----
 function setupKeyboardShortcuts() {
+  // :focus-visible is no help here: it turns true on the very key press.
+  let clicked: Element | null = null;
+  window.addEventListener('pointerdown', (e) => {
+    clicked = e.target instanceof Element ? e.target.closest('button, a') : null;
+  });
+
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') clicked = null;
+
     // Never steal keys from a field the user is typing in, or from a shortcut
     // that belongs to the browser.
     const el = document.activeElement;
-    if (
-      el instanceof HTMLElement &&
-      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-    ) {
-      return;
+    if (el instanceof HTMLInputElement) {
+      if (el.type === 'range') {
+        if (e.key.startsWith('Arrow')) return;
+      } else if (el.type !== 'checkbox' || e.key === ' ') {
+        return;
+      }
     }
+    // Space on a button reached with the keyboard presses that button. After a
+    // mouse click the button keeps the focus, but there Space is still play/pause.
+    if (e.key === ' ' && el !== clicked && el?.matches('button, a')) return;
+    // With a sheet or dialog open, the keys belong to it.
+    if (hasOpenOverlay()) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const { currentTime } = audioEngine.getProgress();

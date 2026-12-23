@@ -12,6 +12,7 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 - Si el navegador puede borrar tu música cuando falta espacio, la app te avisa una vez al importar.
 - El buscador también filtra tus listas y las automáticas.
+- Se puede usar todo con el teclado: importar, elegir canciones, armar listas y moverse entre pantallas, con el foco siempre a la vista.
 
 ### Cambiado
 
@@ -25,6 +26,7 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 - Al recuperar un respaldo, las listas encuentran sus canciones aunque las importes de otra forma (sueltas o por carpeta).
 - Importar los mismos archivos sueltos y por carpeta ya no los duplica.
 - Buscar un artista, álbum, género o carpeta que no existe dice que no hay resultados.
+- La barra espaciadora aprieta el botón elegido con Tab en vez de pausar la música, y los atajos no actúan con un menú abierto.
 - Los avisos largos se leen completos en el teléfono.
 
 ## [1.5.0] - 2026-12-23

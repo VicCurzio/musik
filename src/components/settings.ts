@@ -97,7 +97,7 @@ async function render() {
             </div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="bigControls" ${settings.bigControls ? 'checked' : ''}>
+            <input type="checkbox" id="bigControls" aria-label="Controles grandes" ${settings.bigControls ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -130,7 +130,7 @@ async function render() {
             <div class="item-label">Ecualizador activo</div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="eqEnabled" ${settings.eqEnabled ? 'checked' : ''}>
+            <input type="checkbox" id="eqEnabled" aria-label="Ecualizador activo" ${settings.eqEnabled ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -154,7 +154,7 @@ async function render() {
             (val, i) => `
           <div class="eq-band">
             <span class="eq-value" data-eq-val="${i}">${formatDb(val)}</span>
-            <input type="range" class="eq-slider" orient="vertical" data-eq="${i}"
+            <input type="range" class="eq-slider" aria-label="${EQ_LABELS[i]}" orient="vertical" data-eq="${i}"
               min="-12" max="12" step="1" value="${val}">
             <span class="eq-label">${EQ_LABELS[i]}</span>
           </div>
@@ -190,7 +190,7 @@ async function render() {
             </div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="normalizeVolume" ${
+            <input type="checkbox" id="normalizeVolume" aria-label="Volumen parejo" ${
               settings.normalizeVolume !== false ? 'checked' : ''
             }>
             <span class="toggle-slider"></span>
@@ -207,7 +207,7 @@ async function render() {
             </div>
           </div>
           <label class="toggle-switch">
-            <input type="checkbox" id="fadeEnabled" ${settings.fadeEnabled !== false ? 'checked' : ''}>
+            <input type="checkbox" id="fadeEnabled" aria-label="Fundidos suaves" ${settings.fadeEnabled !== false ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -300,7 +300,7 @@ async function render() {
               <div class="item-sublabel">Se combina con lo que ya tenés</div>
             </div>
           </div>
-          <label class="btn-inline" for="backupPicker">Importar</label>
+          <button type="button" class="btn-inline" id="btnImportBackup">Importar</button>
           <input type="file" id="backupPicker" class="hidden-input" accept="application/json,.json">
         </div>
       </div>
@@ -494,6 +494,9 @@ function bindSettings(view: HTMLElement): void {
 
   // ----- Backup -----
   view.querySelector('#btnExport')?.addEventListener('click', handleExport);
+  view.querySelector('#btnImportBackup')?.addEventListener('click', () => {
+    qsOrNull(view, '#backupPicker')?.click();
+  });
   qsOrNull<HTMLInputElement>(view, '#backupPicker')?.addEventListener('change', async (e) => {
     const picker = e.currentTarget as HTMLInputElement;
     const file = picker.files?.[0];

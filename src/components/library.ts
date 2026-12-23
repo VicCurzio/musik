@@ -53,6 +53,8 @@ import type { Playlist, SortMode, Track } from '../types';
 import type { SheetItem } from './dialogs';
 
 const CHUNK_SIZE = 60;
+/** What identifies a row after the list is painted again. */
+const ROW_IDS = ['data-id', 'data-playlist', 'data-group', 'data-folder', 'data-smart'];
 /** Songs saved at a time while importing: what is saved survives an interruption. */
 const IMPORT_BATCH = 25;
 
@@ -203,14 +205,14 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
       isRoot
         ? `
     <div class="import-row">
-      <label for="filePicker" class="btn-import btn-import-secondary">
+      <button type="button" data-picks="filePicker" class="btn-import btn-import-secondary">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         Archivos
-      </label>
-      <label for="folderPicker" class="btn-import">
+      </button>
+      <button type="button" data-picks="folderPicker" class="btn-import">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         Carpeta
-      </label>
+      </button>
       <input type="file" id="filePicker" class="hidden-input" accept="audio/*,image/*,.mp3,.wma,.wav,.ogg,.flac,.m4a,.aac,.lrc" multiple>
       <input type="file" id="folderPicker" class="hidden-input" webkitdirectory directory multiple>
     </div>`
@@ -220,7 +222,7 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
     <div class="search-row">
       <div class="search-bar library-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="searchInput" placeholder="Buscar canción, artista o álbum...">
+        <input type="text" id="searchInput" aria-label="Buscar en la biblioteca" placeholder="Buscar canción, artista o álbum...">
       </div>
       <button type="button" class="btn-sort" id="btnSort" aria-label="Ordenar">${svgs.sort}</button>
     </div>
@@ -232,7 +234,7 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
               (t) =>
                 `<button type="button" class="library-tab${
                   t.id === route.tab ? ' active' : ''
-                }" data-tab="${t.id}">${t.label}</button>`
+                }" aria-pressed="${t.id === route.tab}" data-tab="${t.id}">${t.label}</button>`
             ).join('')}
           </div>`
         : ''
@@ -253,6 +255,11 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
         if (picker.files) void handleImport(picker.files, overlay);
         picker.value = '';
       });
+    }
+
+    // Buttons and not labels: a label cannot be reached with the keyboard.
+    for (const btn of qsa(libraryView, '[data-picks]')) {
+      btn.addEventListener('click', () => qs(libraryView, `#${btn.dataset.picks}`).click());
     }
 
     for (const btn of qsa(libraryView, '.library-tab')) {
@@ -603,7 +610,28 @@ async function handleLoadDemoTracks() {
 // Rendering
 // ---------------------------------------------------------------------------
 
+/** Repaint, leaving the keyboard focus on the same row it was on. */
 function renderContent() {
+  if (!containerRef) return;
+
+  const focused = document.activeElement;
+  if (!focused || !qsOrNull(containerRef, '#trackList')?.contains(focused)) {
+    paintContent();
+    return;
+  }
+
+  const row = focused.closest<HTMLElement>('.track-item, .folder-item');
+  const attribute = row?.getAttributeNames().find((name) => ROW_IDS.includes(name));
+  const rowSelector =
+    row && attribute ? `[${attribute}="${CSS.escape(row.getAttribute(attribute) ?? '')}"] ` : '';
+  const selector = focused.id ? `#${focused.id}` : `${rowSelector}.${focused.classList[0]}`;
+
+  paintContent();
+  const target = rowSelector || focused.id ? qsOrNull(containerRef, selector) : null;
+  (target ?? document.getElementById('view-container'))?.focus({ preventScroll: true });
+}
+
+function paintContent() {
   if (!containerRef) return;
 
   updateTrackCount();
@@ -711,10 +739,10 @@ function renderSmartLists(listEl: HTMLElement) {
       return `
       <div class="folder-item" data-smart="${escapeAttr(id)}">
         <div class="folder-icon smart-icon">${svgs.sparkles}</div>
-        <div class="folder-info">
-          <div class="folder-name">${escapeHtml(meta.name)}</div>
-          <div class="folder-count">${count ? pluralTracks(count) : meta.hint}</div>
-        </div>
+        <button type="button" class="folder-info row-open">
+          <span class="folder-name">${escapeHtml(meta.name)}</span>
+          <span class="folder-count">${count ? pluralTracks(count) : meta.hint}</span>
+        </button>
         <button type="button" class="folder-play-btn" data-smart-play="${escapeAttr(
           id
         )}" aria-label="Reproducir">${svgs.play}</button>
@@ -930,10 +958,10 @@ function renderGroupList(
       ([name, tracks]) => `
     <div class="folder-item" data-group="${escapeAttr(name)}">
       <div class="folder-icon${field === 'album' ? ' album-icon' : ' artist-icon'}">${icon}</div>
-      <div class="folder-info">
-        <div class="folder-name">${escapeHtml(name)}</div>
-        <div class="folder-count">${pluralTracks(tracks.length)}</div>
-      </div>
+      <button type="button" class="folder-info row-open">
+        <span class="folder-name">${escapeHtml(name)}</span>
+        <span class="folder-count">${pluralTracks(tracks.length)}</span>
+      </button>
       <button type="button" class="folder-play-btn" data-group-play="${escapeAttr(
         name
       )}" aria-label="Reproducir">${svgs.play}</button>
@@ -997,10 +1025,10 @@ function renderFolderList(listEl: HTMLElement) {
       ([name, tracks]) => `
     <div class="folder-item" data-folder="${escapeAttr(name)}">
       <div class="folder-icon">${svgs.folder}</div>
-      <div class="folder-info">
-        <div class="folder-name">${escapeHtml(name)}</div>
-        <div class="folder-count">${pluralTracks(tracks.length)}</div>
-      </div>
+      <button type="button" class="folder-info row-open">
+        <span class="folder-name">${escapeHtml(name)}</span>
+        <span class="folder-count">${pluralTracks(tracks.length)}</span>
+      </button>
       <button type="button" class="folder-play-btn" data-folder-play="${escapeAttr(
         name
       )}" aria-label="Reproducir">${svgs.play}</button>
@@ -1067,12 +1095,12 @@ function renderPlaylistList(listEl: HTMLElement) {
         return `
       <div class="folder-item playlist-item" data-playlist="${escapeAttr(pl.id)}">
         <div class="folder-icon playlist-icon">${svgs.list}</div>
-        <div class="folder-info">
-          <div class="folder-name">${escapeHtml(pl.name)}</div>
-          <div class="folder-count">${count}${
+        <button type="button" class="folder-info row-open">
+          <span class="folder-name">${escapeHtml(pl.name)}</span>
+          <span class="folder-count">${count}${
           total > count ? ` / ${total}` : ''
-        } disponible${count === 1 ? '' : 's'}</div>
-        </div>
+        } disponible${count === 1 ? '' : 's'}</span>
+        </button>
         <button type="button" class="folder-menu-btn" data-pl-menu="${escapeAttr(
           pl.id
         )}" aria-label="Opciones">${svgs.more}</button>
@@ -1285,14 +1313,14 @@ function trackItemHtml(track: Track, index: number, sortable = false): string {
   )}" data-pos="${index}">
       ${sortable ? `<div class="track-drag-handle" aria-hidden="true">${svgs.grip}</div>` : ''}
       <div class="track-artwork">${artwork}${eqHtml}</div>
-      <div class="track-info">
-        <div class="track-title">${escapeHtml(track.title)}${fav}</div>
-        <div class="track-artist">${escapeHtml(track.artist)}</div>
-      </div>
+      <button type="button" class="track-info row-open">
+        <span class="track-title">${escapeHtml(track.title)}${fav}</span>
+        <span class="track-artist">${escapeHtml(track.artist)}</span>
+      </button>
       <div class="track-duration">${audioEngine.formatTime(track.duration || 0)}</div>
       <button type="button" class="track-menu-btn" data-track-id="${escapeAttr(
         track.id
-      )}" aria-label="Opciones">${svgs.more}</button>
+      )}" aria-label="Opciones de ${escapeAttr(track.title)}">${svgs.more}</button>
     </div>`;
 }
 
