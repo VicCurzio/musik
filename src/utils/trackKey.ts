@@ -30,6 +30,38 @@ export function keyToPath(key: string): string {
   return i === -1 ? String(key) : String(key).slice(i + 1);
 }
 
+/** Size and file name: what survives when the same file is imported another way. */
+function fileIdentity(key: string): string {
+  const path = keyToPath(key);
+  return `${key.slice(0, key.length - path.length)}${path.slice(path.lastIndexOf('/') + 1)}`;
+}
+
+/** Library keys grouped by size and file name, for findMatchingKey. */
+export function indexKeys(keys: Iterable<string>): Map<string, string[]> {
+  const index = new Map<string, string[]>();
+  for (const key of keys) {
+    const id = fileIdentity(key);
+    const group = index.get(id);
+    if (group) group.push(key);
+    else index.set(id, [key]);
+  }
+  return index;
+}
+
+/**
+ * The library key of the same file imported another way: loose, or from a
+ * folder further up or down. One path has to be the tail of the other, so equal
+ * names in different folders are not confused. If several fit, none is chosen.
+ */
+export function findMatchingKey(key: string, index: Map<string, string[]>): string | null {
+  const path = `/${keyToPath(key)}`;
+  const matches = (index.get(fileIdentity(key)) ?? []).filter((candidate) => {
+    const other = `/${keyToPath(candidate)}`;
+    return path.endsWith(other) || other.endsWith(path);
+  });
+  return matches.length === 1 ? (matches[0] ?? null) : null;
+}
+
 /** Top-level folder name, e.g. "Rock" from "Rock/song.mp3" */
 export function getTopLevelFolder(relativePath: string | null | undefined): string | null {
   if (!relativePath || !relativePath.includes('/')) return null;

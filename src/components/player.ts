@@ -86,7 +86,8 @@ function shellHtml() {
     <div class="no-track" id="playerEmpty" hidden>
       <div class="empty-disc">${svgs.note}</div>
       <h2>No hay música sonando</h2>
-      <p>Ve a la biblioteca para reproducir algo.</p>
+      <p>Elegí una canción de tu biblioteca.</p>
+      <button type="button" class="btn-demo-primary" id="btnGoLibrary">Ir a la biblioteca</button>
     </div>
 
     <div id="playerMain" hidden>
@@ -106,7 +107,7 @@ function shellHtml() {
       </div>
 
       <div class="player-progress">
-        <div class="progress-bar-container" id="progressBar">
+        <div class="progress-bar-container" id="progressBar" role="slider" tabindex="0" aria-label="Posición de la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-bar" id="progressFill" style="width: 0%">
             <div class="progress-thumb"></div>
           </div>
@@ -128,7 +129,7 @@ function shellHtml() {
       <div class="player-extras">
         <div class="volume-control">
           ${svgs.volume}
-          <input type="range" class="volume-slider" id="volSlider" min="0" max="1" step="0.01" value="1">
+          <input type="range" class="volume-slider" id="volSlider" aria-label="Volumen" min="0" max="1" step="0.01" value="1">
         </div>
         <div class="player-chips">
           <button type="button" class="player-chip" id="chipQueue">${svgs.queue}<span id="chipQueueLabel">Siguiente</span></button>
@@ -153,6 +154,7 @@ function bindControls(): void {
   const on = (id: string, event: string, handler: (e: Event) => void) =>
     qsOrNull(view, `#${id}`)?.addEventListener(event, handler, { signal });
 
+  on('btnGoLibrary', 'click', () => window.__musikNavigate('library'));
   on('btnPlayPause', 'click', () => audioEngine.togglePlay());
   on('btnPrev', 'click', () => audioEngine.previous());
   on('btnNext', 'click', () => audioEngine.next());
@@ -483,10 +485,17 @@ function paintControls() {
     ?.classList.toggle('is-playing', audioEngine.isPlaying);
 
   qsOrNull(viewEl, '#btnShuffle')?.classList.toggle('active', audioEngine.shuffleMode);
+  qsOrNull(viewEl, '#btnShuffle')?.setAttribute('aria-pressed', String(audioEngine.shuffleMode));
 
   const btnRepeat = qsOrNull(viewEl, '#btnRepeat');
   if (btnRepeat) {
     btnRepeat.classList.toggle('active', audioEngine.repeatMode !== 'off');
+    const labels: Record<RepeatMode, string> = {
+      off: 'Repetir: no',
+      all: 'Repetir: toda la lista',
+      one: 'Repetir: esta canción',
+    };
+    btnRepeat.setAttribute('aria-label', labels[audioEngine.repeatMode]);
     btnRepeat.innerHTML = audioEngine.repeatMode === 'one' ? svgs.repeatOne : svgs.repeat;
   }
 
@@ -503,6 +512,13 @@ function paintProgress() {
 
   const total = viewEl && qsOrNull(viewEl, '#timeTotal');
   if (total && p.duration) total.textContent = audioEngine.formatTime(p.duration);
+
+  const bar = viewEl && qsOrNull(viewEl, '#progressBar');
+  bar?.setAttribute('aria-valuenow', String(Math.round(p.percentage)));
+  bar?.setAttribute(
+    'aria-valuetext',
+    `${audioEngine.formatTime(p.currentTime)} de ${audioEngine.formatTime(p.duration)}`
+  );
 }
 
 function paintProgressAt(percentage: number): void {
@@ -518,6 +534,7 @@ function paintFavorite() {
   const isFavorite = !!track && favoriteKeys.has(track.key);
   btn.innerHTML = isFavorite ? svgs.heartFilled : svgs.heart;
   btn.classList.toggle('active', isFavorite);
+  btn.setAttribute('aria-pressed', String(isFavorite));
 }
 
 function paintChips() {

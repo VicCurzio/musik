@@ -105,7 +105,6 @@ export type ThemePreference = 'dark' | 'light' | 'auto';
 export type RepeatMode = 'off' | 'one' | 'all';
 
 export interface Settings {
-  persistLibrary: boolean;
   eqEnabled: boolean;
   /** Cinco bandas, en decibeles. */
   eqBands: number[];

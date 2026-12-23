@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalize, compareText, escapeHtml, formatBytes, pluralTracks } from '../src/utils/text';
-import { getTrackKey, getTopLevelFolder, trackBelongsToFolder } from '../src/utils/trackKey';
+import { findMatchingKey, getTrackKey, indexKeys, getTopLevelFolder, trackBelongsToFolder } from '../src/utils/trackKey';
 
 describe('normalize', () => {
   it('makes search accent-insensitive', () => {
@@ -46,6 +46,24 @@ describe('getTrackKey', () => {
     const file = { name: 'song.mp3', size: 4242, webkitRelativePath: 'Rock/song.mp3' };
     expect(getTrackKey(file)).toBe(getTrackKey({ ...file }));
     expect(getTrackKey(file)).toContain('Rock/song.mp3');
+  });
+});
+
+describe('findMatchingKey', () => {
+  it('finds the same file imported loose or from another folder level', () => {
+    expect(findMatchingKey('10:a.mp3', indexKeys(['10:Rock/a.mp3']))).toBe('10:Rock/a.mp3');
+    expect(findMatchingKey('10:Musica/Rock/a.mp3', indexKeys(['10:Rock/a.mp3']))).toBe('10:Rock/a.mp3');
+  });
+
+  it('does not confuse different files', () => {
+    const index = indexKeys(['10:Rock/a.mp3', '20:b.mp3']);
+    expect(findMatchingKey('10:Pop/a.mp3', index)).toBe(null);
+    expect(findMatchingKey('11:a.mp3', index)).toBe(null);
+    expect(findMatchingKey('20:bb.mp3', index)).toBe(null);
+  });
+
+  it('does not guess when several files fit', () => {
+    expect(findMatchingKey('10:a.mp3', indexKeys(['10:Rock/a.mp3', '10:Pop/a.mp3']))).toBe(null);
   });
 });
 

@@ -38,8 +38,23 @@ export function mountOverlay(
   overlay: HTMLElement,
   resolve: (result: unknown) => void
 ): { close: (result?: unknown) => void } {
+  const previousFocus = document.activeElement;
   overlayRoot().appendChild(overlay);
   requestAnimationFrame(() => overlay.classList.add('visible'));
+
+  // The panel itself, not its first button: a text field would open the phone's
+  // keyboard, and Enter would pick an option nobody chose.
+  const panel = overlay.firstElementChild;
+  if (panel instanceof HTMLElement) {
+    panel.tabIndex = -1;
+    if (!panel.hasAttribute('role')) {
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+    }
+    const title = panel.querySelector('.action-sheet-title, .musik-dialog-title')?.textContent;
+    if (title) panel.setAttribute('aria-label', title);
+    panel.focus({ preventScroll: true });
+  }
 
   overlayDepth++;
   const myDepth = overlayDepth;
@@ -56,12 +71,36 @@ export function mountOverlay(
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') close(null);
+    if (e.key === 'Tab') keepTabInside(e);
   };
+
+  /** Tab goes around the overlay instead of reaching the screen behind it. */
+  function keepTabInside(e: KeyboardEvent) {
+    const stops = qsa(overlay, 'button:not([disabled]), input, a[href]').filter(
+      (el) => el.offsetParent !== null
+    );
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (!first || !last) return;
+
+    const active = document.activeElement;
+    const inside = stops.some((el) => el === active);
+    if (e.shiftKey && (active === first || !inside)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !overlay.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   function cleanup() {
     window.removeEventListener('popstate', onPopState);
     window.removeEventListener('keydown', onKeyDown);
     overlay.classList.remove('visible');
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true });
+    }
     setTimeout(() => overlay.remove(), 260);
     overlayDepth = Math.max(0, overlayDepth - 1);
   }
@@ -290,11 +329,18 @@ export function showForm({
     qs(overlay, '[data-role="cancel"]').addEventListener('click', () => close(null));
     qs(overlay, '[data-role="ok"]').addEventListener('click', submit);
     overlay.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Enter') submit();
+      // On Cancel, Enter has to cancel.
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement) submit();
     });
 
     setTimeout(() => qsOrNull<HTMLInputElement>(overlay, '.musik-dialog-input')?.focus(), 120);
   });
+}
+
+export function hasOpenOverlay(): boolean {
+  return !!document.querySelector(
+    '.action-sheet-overlay.visible, .musik-dialog-overlay.visible, .import-overlay.visible'
+  );
 }
 
 /** Close every open overlay (used when a view is torn down). */

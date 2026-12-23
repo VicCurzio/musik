@@ -86,6 +86,52 @@ button {
   line-height: inherit;
 }
 
+/* Foco visible solo al usar teclado: con mouse o dedo no aparece. */
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+#view-container:focus,
+.action-sheet:focus,
+.musik-dialog:focus {
+  outline: none;
+}
+
+/* El texto de cada fila es el boton que la abre; el contorno va en la fila. */
+.row-open {
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-open > span {
+  display: block;
+}
+
+.track-item:has(.row-open:focus-visible),
+.folder-item:has(.row-open:focus-visible),
+.queue-item:has(.row-open:focus-visible),
+.mini-player:has(.row-open:focus-visible) {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -2px;
+}
+
+@supports selector(:has(*)) {
+  .row-open:focus-visible {
+    outline: none;
+  }
+}
+
+.volume-slider:focus-visible,
+.eq-slider:focus-visible,
+.toggle-switch input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 4px;
+}
+
 input {
   font-family: inherit;
 }
@@ -160,6 +206,8 @@ ul, ol {
 }
 
 .bottom-nav .nav-item {
+  background: none;
+  border: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1272,7 +1320,7 @@ ul, ol {
   position: fixed;
   top: 20px;
   left: 50%;
-  transform: translateX(-50%) translateY(-100px);
+  transform: translateX(-50%) translateY(calc(-100% - 40px));
   background: rgba(20, 15, 40, 0.95);
   border: 1px solid rgba(var(--tint-rgb), 0.1);
   backdrop-filter: blur(20px);
@@ -1282,7 +1330,9 @@ ul, ol {
   font-size: 14px;
   z-index: 300;
   transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
   font-weight: 500;
 }

@@ -40,6 +40,12 @@ export function showQueueSheet(): Promise<unknown> {
     const subEl = qs(overlay, '#queueSub');
     const clearBtn = qs(overlay, '#queueClear');
 
+    /** Painting again removes the button that was just pressed. */
+    function focusRow(selector: string) {
+      const target = listEl.querySelector<HTMLElement>(selector) ?? qs(overlay, '.action-cancel');
+      target.focus({ preventScroll: true });
+    }
+
     function paint() {
       const upcoming = audioEngine.getUpcoming(40);
       const manual = upcoming.filter((u) => u.source === 'upNext').length;
@@ -70,10 +76,10 @@ export function showQueueSheet(): Promise<unknown> {
           return `
             <div class="queue-item${entry.source === 'upNext' ? ' manual' : ''}" data-play="${i}">
               <div class="queue-artwork">${artwork}</div>
-              <div class="queue-info">
-                <div class="queue-title">${escapeHtml(entry.track.title)}</div>
-                <div class="queue-artist">${escapeHtml(entry.track.artist)}</div>
-              </div>
+              <button type="button" class="queue-info row-open">
+                <span class="queue-title">${escapeHtml(entry.track.title)}</span>
+                <span class="queue-artist">${escapeHtml(entry.track.artist)}</span>
+              </button>
               <div class="queue-actions">${controls}</div>
             </div>`;
         })
@@ -93,20 +99,26 @@ export function showQueueSheet(): Promise<unknown> {
 
       for (const btn of qsa(listEl, '[data-move-up]')) {
         btn.addEventListener('click', () => {
-          audioEngine.moveInUpNext(Number(btn.dataset.moveUp), -1);
+          const position = Number(btn.dataset.moveUp);
+          audioEngine.moveInUpNext(position, -1);
           paint();
+          focusRow(`[data-move-up="${Math.max(0, position - 1)}"]`);
         });
       }
       for (const btn of qsa(listEl, '[data-move-down]')) {
         btn.addEventListener('click', () => {
-          audioEngine.moveInUpNext(Number(btn.dataset.moveDown), 1);
+          const position = Number(btn.dataset.moveDown);
+          audioEngine.moveInUpNext(position, 1);
           paint();
+          focusRow(`[data-move-down="${Math.min(audioEngine.upNext.length - 1, position + 1)}"]`);
         });
       }
       for (const btn of qsa(listEl, '[data-remove]')) {
         btn.addEventListener('click', () => {
-          audioEngine.removeFromUpNext(Number(btn.dataset.remove));
+          const position = Number(btn.dataset.remove);
+          audioEngine.removeFromUpNext(position);
           paint();
+          focusRow(`[data-remove="${Math.min(audioEngine.upNext.length - 1, position)}"]`);
         });
       }
     }
@@ -114,6 +126,7 @@ export function showQueueSheet(): Promise<unknown> {
     clearBtn.addEventListener('click', () => {
       audioEngine.clearUpNext();
       paint();
+      focusRow('.row-open');
     });
 
     paint();
