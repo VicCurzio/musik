@@ -8,6 +8,9 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ## [Sin publicar]
 
+
+## [1.6.0] - 2026-12-23
+
 ### Agregado
 
 - Si el navegador puede borrar tu música cuando falta espacio, la app te avisa una vez al importar.
