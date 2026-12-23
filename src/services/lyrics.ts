@@ -131,6 +131,16 @@ export interface Sidecars {
   coverByFolder: Map<string, Blob>;
 }
 
+/** Muchos .lrc viejos no son UTF-8: leídos como tal, los acentos salen rotos. */
+async function readText(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
 /** Build lookup tables from the extra (non-audio) files in an import. */
 export async function collectSidecars(files: File[]): Promise<Sidecars> {
   const lyricsByBase = new Map<string, ParsedLyrics>();
@@ -139,7 +149,7 @@ export async function collectSidecars(files: File[]): Promise<Sidecars> {
   for (const file of files) {
     try {
       if (isLrcFile(file)) {
-        const parsed = parseLrc(await file.text());
+        const parsed = parseLrc(await readText(file));
         if (parsed) lyricsByBase.set(basePathOf(file), parsed);
       } else if (isCoverImage(file)) {
         const folder = folderOf(file);

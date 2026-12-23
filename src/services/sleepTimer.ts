@@ -55,20 +55,14 @@ function fire(): void {
   emit();
 }
 
-function onTrackChange(): void {
-  // Armed for "end of current track": the next trackChange means the song
-  // finished and the following one is starting — stop right there.
-  audioEngine.off('trackChange', onTrackChange);
-  fire();
-}
-
 /** @param option — minutes as a string, or 'endOfTrack' */
 export function startSleepTimer(option: string): SleepSnapshot {
   cancelSleepTimer({ silent: true });
 
   if (option === 'endOfTrack') {
     state = { active: true, mode: 'endOfTrack', endsAt: 0 };
-    audioEngine.on('trackChange', onTrackChange);
+    // The engine asks this instead of moving on. Skipping by hand keeps it armed.
+    audioEngine.stopAtEnd = fire;
     emit();
     return getSleepTimerState();
   }
@@ -92,7 +86,7 @@ export function startSleepTimer(option: string): SleepSnapshot {
 
 export function cancelSleepTimer({ silent = false }: { silent?: boolean } = {}): void {
   stopTicking();
-  audioEngine.off('trackChange', onTrackChange);
+  audioEngine.stopAtEnd = null;
   state = { active: false, mode: null, endsAt: 0 };
   if (!silent) emit();
 }

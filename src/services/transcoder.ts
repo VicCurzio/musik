@@ -9,6 +9,8 @@ import type { FFmpeg } from '@ffmpeg/ffmpeg';
 export type ProgressCallback = (percent: number) => void;
 
 let ffmpegInstance: FFmpeg | null = null;
+/** Quién escucha el avance ahora: cambia con cada archivo, la instancia no. */
+let currentProgress: ProgressCallback | undefined;
 let loadingPromise: Promise<FFmpeg> | null = null;
 
 /** Check if a file is a WMA audio file. */
@@ -20,7 +22,7 @@ export function isWmaFile(file: File): boolean {
 }
 
 /** Lazy-load ffmpeg.wasm. Only loads once and reuses the instance. */
-async function loadFFmpeg(onProgress?: ProgressCallback): Promise<FFmpeg> {
+async function loadFFmpeg(): Promise<FFmpeg> {
   if (ffmpegInstance) return ffmpegInstance;
   if (loadingPromise) return loadingPromise;
 
@@ -30,13 +32,13 @@ async function loadFFmpeg(onProgress?: ProgressCallback): Promise<FFmpeg> {
 
     const ffmpeg = new FFmpeg();
 
-    if (onProgress) {
-      ffmpeg.on('progress', ({ progress }: { progress: number }) => {
-        onProgress(Math.round(progress * 100));
-      });
-    }
+    ffmpeg.on('progress', ({ progress }: { progress: number }) => {
+      currentProgress?.(Math.max(0, Math.min(100, Math.round(progress * 100))));
+    });
 
-    const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+    // La variante `esm`, no la `umd`: Vite arma el worker como módulo y ahí la
+    // umd no se puede importar.
+    const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
     await ffmpeg.load({
       coreURL: await toBlobURL(
         `${baseURL}/ffmpeg-core.js`,
@@ -52,17 +54,24 @@ async function loadFFmpeg(onProgress?: ProgressCallback): Promise<FFmpeg> {
     return ffmpeg;
   })();
 
-  return loadingPromise;
+  try {
+    return await loadingPromise;
+  } catch (err) {
+    // Sin esto, un intento sin conexión dejaba fallando a todos los siguientes.
+    loadingPromise = null;
+    throw err;
+  }
 }
 
 /** Transcode a WMA file to WAV format. */
 export async function transcodeWma(file: File, onProgress?: ProgressCallback): Promise<Blob> {
-  const ffmpeg = await loadFFmpeg(onProgress);
+  const ffmpeg = await loadFFmpeg();
+  currentProgress = onProgress;
 
   const inputData = new Uint8Array(await file.arrayBuffer());
   await ffmpeg.writeFile('input.wma', inputData);
 
-  await ffmpeg.exec([
+  const exitCode = await ffmpeg.exec([
     '-i',
     'input.wma',
     '-acodec',
@@ -71,6 +80,11 @@ export async function transcodeWma(file: File, onProgress?: ProgressCallback): P
     '44100',
     'output.wav',
   ]);
+  if (exitCode !== 0) {
+    await ffmpeg.deleteFile('input.wma').catch(() => {});
+    await ffmpeg.deleteFile('output.wav').catch(() => {});
+    throw new Error(`ffmpeg terminó con código ${exitCode}`);
+  }
 
   // readFile devuelve texto o binario segun como se lo llame; acá siempre es
   // binario, y el tipo lo dice para que nadie lo pase como string sin querer.

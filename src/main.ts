@@ -15,9 +15,11 @@ import {
   hasStoredSettings,
   migrateTrackKeys,
   requestPersistentStorage,
+  updateTrackGain,
 } from './services/libraryStore';
 import { initPwaInstall, getPlatform } from './services/pwaInstall';
 import { restorePlaybackState, trackPlaybackState } from './services/playbackState';
+import { enqueueLoudnessAnalysis } from './services/loudness';
 import { trackListeningStats } from './services/stats';
 import { takeSharedFiles, listenForLaunchFiles } from './services/externalFiles';
 import { importExternalFiles, loadDemoLibrary } from './components/library';
@@ -101,6 +103,9 @@ function initApp() {
   audioEngine.on('trackChange', updateMiniPlayer);
   audioEngine.on('timeUpdate', updateMiniPlayer);
   audioEngine.on('stateChange', updateMiniPlayer);
+  audioEngine.on('trackError', (track) =>
+    showToast(`No se pudo reproducir "${track.title}"`, 'error')
+  );
 }
 
 // ----- Router -----
@@ -302,6 +307,15 @@ async function bootstrapLibrary() {
         audioEngine.setTracks(tracks);
         // A library worth keeping is a library worth protecting from eviction.
         requestPersistentStorage();
+
+        // Songs left unmeasured because the app was closed right after importing.
+        if (settings.normalizeVolume !== false) {
+          setTimeout(() => {
+            enqueueLoudnessAnalysis(tracks, async (track, result) => {
+              await updateTrackGain(track.id, result.gainDb);
+            });
+          }, 10_000);
+        }
       }
       await restorePlaybackState();
     }

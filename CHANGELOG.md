@@ -18,8 +18,18 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 - Al crear una lista se entra directo en ella, para empezar a llenarla.
 - Antes de vaciar la biblioteca, la app avisa que también se pierden los favoritos y el contenido de las listas.
 
-### Corregido
+### Arreglado
 
+- La canción que está sonando ya no se ve oscurecida en la lista, y se puede abrir su menú o arrastrarla.
+- Los archivos WMA vuelven a importarse: la conversión fallaba siempre. La primera vez necesita conexión para bajar el conversor.
+- Si un archivo no se puede reproducir, la app avisa y sigue con la próxima canción en vez de quedarse en silencio.
+- El temporizador "Al terminar la canción" se detiene justo ahí, aunque se cambie de canción a mano o esté activado repetir.
+- Al buscar una carpeta, un género o un álbum y entrar, se ven todas sus canciones. Antes podía aparecer vacío.
+- El ecualizador también se aplica a la canción que queda lista al reabrir la app.
+- El volumen parejo se termina de calcular aunque se cierre la app apenas se importa la música.
+- Desplazar la pantalla tocando la carátula ya no puede cambiar de canción.
+- Importar un respaldo incompleto dejaba inutilizable la pantalla de Ajustes.
+- Las letras de archivos `.lrc` viejos muestran bien los acentos.
 - Después de una canción puesta con "Reproducir a continuación", la música vuelve al punto de la lista donde estaba. Antes podía detenerse o saltearse canciones.
 - Al eliminar la canción que está sonando, sigue la próxima de la lista y no otra cualquiera.
 - Si falla una importación, por ejemplo por falta de espacio, la app avisa en vez de quedarse trabada en la pantalla de carga.

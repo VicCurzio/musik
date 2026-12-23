@@ -666,9 +666,24 @@ export async function importBackup(
   }
 
   if (backup.settings && typeof backup.settings === 'object') {
-    const { theme, accent, eqBands, eqEnabled, eqPreset, playbackRate, fadeEnabled } =
-      backup.settings;
-    await saveSettings({ theme, accent, eqBands, eqEnabled, eqPreset, playbackRate, fadeEnabled });
+    // Only what the file brings with the right type: a missing field saved as
+    // undefined would replace the default and break the settings screen.
+    const incoming = backup.settings as unknown as Record<string, unknown>;
+    const restored: Record<string, unknown> = {};
+    for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
+      if (key === 'persistLibrary') continue; // about this device, not the user's taste
+      const value = incoming[key];
+      if (typeof value !== typeof fallback) continue;
+      if (Array.isArray(fallback)) {
+        const valid =
+          Array.isArray(value) &&
+          value.length === fallback.length &&
+          value.every((v) => typeof v === 'number');
+        if (!valid) continue;
+      }
+      restored[key] = value;
+    }
+    await saveSettings(restored as Partial<Settings>);
   }
 
   return { playlists: imported, favorites: favCount };

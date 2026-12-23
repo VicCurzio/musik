@@ -470,6 +470,7 @@ ul, ol {
 }
 
 .track-artwork {
+  position: relative; /* encierra a .mini-eq: sin esto tapa la fila entera */
   width: 48px;
   height: 48px;
   border-radius: 10px;
@@ -680,6 +681,7 @@ ul, ol {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   position: relative;
   animation: fadeInUp 0.5s ease-out;
+  touch-action: pan-y pinch-zoom;
 }
 
 .player-artwork-container img {
@@ -796,6 +798,7 @@ ul, ol {
   position: relative;
   overflow: visible;
   transition: height 0.2s ease;
+  touch-action: none;
 }
 
 .progress-bar-container:hover {

@@ -92,7 +92,7 @@ function shellHtml() {
     <div id="playerMain" hidden>
       <div class="player-artwork-container" id="artworkBox">
         <div class="player-artwork-placeholder" id="artworkPlaceholder">${svgs.note}</div>
-        <img id="artworkImg" alt="" hidden>
+        <img id="artworkImg" alt="" draggable="false" hidden>
       </div>
 
       <div class="lyrics-panel" id="lyricsPanel" hidden></div>
@@ -262,7 +262,10 @@ function bindSwipe(signal: AbortSignal): void {
     box.style.transition = '';
     box.style.transform = '';
 
-    if (Math.abs(dx) < SWIPE_THRESHOLD) return;
+    // The browser took over the gesture (scrolling): its coordinates mean nothing.
+    if (e.type === 'pointercancel') return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dx) < SWIPE_THRESHOLD || Math.abs(dy) > Math.abs(dx)) return;
     if (dx < 0) audioEngine.next();
     else audioEngine.previous();
   };

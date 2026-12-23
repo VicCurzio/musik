@@ -25,6 +25,7 @@ const THEME_COLORS: Record<'dark' | 'light', string> = { dark: '#0d0b1a', light:
 
 let mediaQuery: MediaQueryList | null = null;
 let currentPreference: ThemePreference = 'dark';
+let currentAccent: AccentKey = 'purple';
 
 function resolveTheme(preference: ThemePreference): 'dark' | 'light' {
   if (preference !== 'auto') return preference;
@@ -36,6 +37,7 @@ export function applyTheme(
   accentKey: AccentKey = 'purple'
 ): void {
   currentPreference = preference;
+  currentAccent = accentKey;
   const theme = resolveTheme(preference);
   const root = document.documentElement;
 
@@ -55,7 +57,7 @@ export function applyTheme(
   if (!mediaQuery && window.matchMedia) {
     mediaQuery = window.matchMedia('(prefers-color-scheme: light)');
     mediaQuery.addEventListener?.('change', () => {
-      if (currentPreference === 'auto') applyTheme('auto', accentKey);
+      if (currentPreference === 'auto') applyTheme('auto', currentAccent);
     });
   }
 }

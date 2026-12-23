@@ -50,6 +50,8 @@ async function render() {
   const trackCount = await getTrackCount();
   const { usage, quota } = await getStorageUsage();
   const persisted = await isStoragePersisted();
+  // The user may have left this screen while all that was being read.
+  if (!containerRef) return;
 
   audioEngine.eqEnabled = settings.eqEnabled;
   audioEngine.setEqBands(settings.eqBands);
@@ -564,6 +566,7 @@ async function handleImport(file: File): Promise<void> {
 
     const settings = await getSettings();
     applyTheme(settings.theme, settings.accent as AccentKey);
+    document.documentElement.classList.toggle('big-controls', !!settings.bigControls);
 
     showToast(`${result.playlists} lista${result.playlists === 1 ? '' : 's'} importada${result.playlists === 1 ? '' : 's'}`);
     render();

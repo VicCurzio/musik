@@ -59,6 +59,8 @@ export interface EngineEvents {
   rateChange: number;
   eqChange: { enabled: boolean; bands: number[] };
   normalizeChange: boolean;
+  /** Un archivo que no se pudo reproducir; el motor ya sigue con el próximo. */
+  trackError: Track;
   upNextChange: Track[];
   error: unknown;
 }
@@ -109,6 +111,15 @@ export class AudioEngine {
   private _fadeLevel: number;
   /** While a queued song plays: the one the list has to continue from. */
   private _returnTrack: Track | null;
+  /** The file loaded right now already failed: do not react twice. */
+  private _loadFailed = false;
+  /** Broken files in a row, so a list made only of them does not loop forever. */
+  private _failures = 0;
+  /**
+   * Set by the sleep timer: called when the current song ends, instead of
+   * moving on to the next one.
+   */
+  stopAtEnd: (() => void) | null = null;
   private _fadeTimer: ReturnType<typeof setInterval> | null;
   private _fadingOutForEnd: boolean;
 
@@ -168,7 +179,6 @@ export class AudioEngine {
 
   /** Replace queue with restored tracks (app startup). */
   setTracks(tracks: Track[]): void {
-    this.pause();
     this._releaseUrls(this.tracks);
     this.tracks = tracks;
     this.currentIndex = -1;
@@ -176,22 +186,19 @@ export class AudioEngine {
     this.playbackScope = null;
     this.scopePlaylistId = null;
     this.upNext = [];
-    this.audio.removeAttribute('src');
-    this.audio.load();
+    this._unload();
     this._emit('queueChange', this.tracks);
     this._emit('trackChange', null);
   }
 
   clearTracks(): void {
-    this.pause();
     this.clearPlaybackScope();
     this._releaseUrls(this.tracks);
     this.tracks = [];
     this.currentIndex = -1;
     this.shuffleOrder = [];
     this.upNext = [];
-    this.audio.removeAttribute('src');
-    this.audio.load();
+    this._unload();
     this._emit('queueChange', this.tracks);
     this._emit('trackChange', null);
   }
@@ -235,8 +242,7 @@ export class AudioEngine {
 
     if (wasCurrent) {
       this.currentIndex = -1;
-      this.audio.removeAttribute('src');
-      this.audio.load();
+      this._unload();
       this._emit('trackChange', null);
 
       if (wasPlaying && following !== undefined) {
@@ -509,21 +515,26 @@ export class AudioEngine {
     if (typeof index === 'number') {
       if (index < 0 || index >= this.tracks.length) return;
 
-      const track = this.tracks[index];
-      if (!track) return;
-
       this.currentIndex = index;
       this._returnTrack = null;
+    }
 
+    const track = this.getCurrentTrack();
+    if (!track) return;
+    this._loadFailed = false;
+
+    // Also when resuming: a song restored from the last session has no EQ graph
+    // yet, and the system may have suspended the audio context meanwhile.
+    if (this.eqEnabled) await this._ensureEqGraph();
+    if (this.audioContext?.state === 'suspended') {
+      await this.audioContext.resume().catch(() => {});
+    }
+    // Another song was chosen while waiting.
+    if (this.getCurrentTrack() !== track) return;
+
+    if (typeof index === 'number') {
       if (!track.objectUrl) {
         track.objectUrl = URL.createObjectURL(track.file);
-      }
-
-      if (this.eqEnabled) {
-        await this._ensureEqGraph();
-        if (this.audioContext?.state === 'suspended') {
-          await this.audioContext.resume().catch(() => {});
-        }
       }
 
       this._fadingOutForEnd = false;
@@ -541,8 +552,16 @@ export class AudioEngine {
       if (this.fadeEnabled) this._fadeTo(1, FADE_PAUSE_MS);
       else this._setFadeLevel(1);
     } catch (err) {
+      const name = (err as { name?: string } | null)?.name;
+      // Paused or replaced by another song before it started: not a failure.
+      if (name === 'AbortError') return;
+
       this._setFadeLevel(1);
       console.warn('Playback failed:', err);
+      if (name === 'NotSupportedError' && this.getCurrentTrack() === track) {
+        this._onLoadFailed();
+        return;
+      }
       this._emit('error', err);
     }
   }
@@ -567,7 +586,7 @@ export class AudioEngine {
     this.audio.playbackRate = this.playbackRate;
 
     const seek = () => {
-      if (position > 0 && Number.isFinite(this.audio.duration)) {
+      if (this.currentIndex === index && position > 0 && Number.isFinite(this.audio.duration)) {
         this.audio.currentTime = Math.min(position, this.audio.duration - 1);
       }
       this.audio.removeEventListener('loadedmetadata', seek);
@@ -613,6 +632,11 @@ export class AudioEngine {
       return;
     }
 
+    this._advance();
+  }
+
+  /** Move to the following song of the list, whatever the repeat-one mode says. */
+  private _advance(): void {
     const order = this._playOrder();
     const pos = order.indexOf(this._scopeIndex());
     let nextIndex: number | undefined;
@@ -738,6 +762,34 @@ export class AudioEngine {
   // Internal
   // ---------------------------------------------------------------------------
 
+  /** Leave the player empty. `load()` drops the pending "pause" event, so it is said here. */
+  private _unload(): void {
+    this._setFadeLevel(1);
+    this.audio.pause();
+    this.audio.removeAttribute('src');
+    this.audio.load();
+    if (this.isPlaying) {
+      this.isPlaying = false;
+      this._emit('stateChange', { isPlaying: false });
+    }
+  }
+
+  /** The current file cannot be played: say so and carry on with the list. */
+  private _onLoadFailed(): void {
+    const track = this.getCurrentTrack();
+    if (this._loadFailed || !track) return;
+    this._loadFailed = true;
+    this._failures++;
+    this._emit('trackError', track);
+
+    if (this._failures >= this.getScopeIndices().length) {
+      this._failures = 0;
+      this.pause({ fade: false });
+      return;
+    }
+    this._advance();
+  }
+
   private _releaseUrls(tracks: Array<Track | undefined>): void {
     for (const track of tracks) {
       if (!track) continue;
@@ -815,7 +867,12 @@ export class AudioEngine {
     this.audio.addEventListener('ended', () => {
       this._fadingOutForEnd = false;
       this._setFadeLevel(1);
-      this.next();
+      if (this.stopAtEnd) this.stopAtEnd();
+      else this.next();
+    });
+
+    this.audio.addEventListener('playing', () => {
+      this._failures = 0;
     });
 
     this.audio.addEventListener('play', () => {
@@ -837,8 +894,10 @@ export class AudioEngine {
     });
 
     this.audio.addEventListener('error', (e) => {
-      console.error('Audio error:', e);
+      console.error('Audio error:', this.audio.error?.message || e);
       this._emit('error', e);
+      // A file that breaks halfway. If it never started, play() reports it.
+      if (this.isPlaying && this.audio.currentTime > 0) this._onLoadFailed();
     });
   }
 
@@ -904,7 +963,8 @@ export class AudioEngine {
 
   private _generateShuffleOrder(): void {
     const scope = this.getScopeIndices();
-    const indices = scope.filter((i) => i !== this.currentIndex);
+    const first = this._scopeIndex();
+    const indices = scope.filter((i) => i !== first);
 
     // Fisher-Yates. Los índices están dentro del rango por construcción, pero
     // el compilador no lo sabe: se leen a variables antes de intercambiar.
@@ -917,8 +977,8 @@ export class AudioEngine {
       indices[j] = a;
     }
 
-    if (this.currentIndex >= 0 && scope.includes(this.currentIndex)) {
-      this.shuffleOrder = [this.currentIndex, ...indices];
+    if (scope.includes(first)) {
+      this.shuffleOrder = [first, ...indices];
     } else {
       this.shuffleOrder = indices;
     }

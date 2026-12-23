@@ -232,6 +232,26 @@ describe('playlist scope', () => {
   });
 });
 
+describe('broken files', () => {
+  it('skips to the next song, even when repeating one', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 2, 4], 0);
+    engine.setRepeat('one');
+    engine._onLoadFailed();
+    expect(engine.currentIndex).toBe(2);
+  });
+
+  it('gives up when no song in the list can be played', () => {
+    const engine = makeEngine();
+    engine.setRepeat('all');
+    engine.playScope([1, 3], 1);
+    engine._onLoadFailed();
+    engine._loadFailed = false; // what play() does
+    engine._onLoadFailed();
+    expect(engine.isPlaying).toBe(false);
+  });
+});
+
 describe('EQ presets', () => {
   it('reports the matching preset and falls back to custom', () => {
     const engine = makeEngine();

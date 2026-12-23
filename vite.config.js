@@ -22,6 +22,11 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  // ffmpeg.wasm abre su propio worker con una ruta relativa: si Vite lo
+  // preempaqueta en desarrollo, esa ruta deja de existir.
+  optimizeDeps: {
+    exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'],
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

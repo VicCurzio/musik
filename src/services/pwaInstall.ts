@@ -39,6 +39,8 @@ export function isStandalone(): boolean {
 export function getPlatform(): 'ios' | 'android' | 'other' {
   const ua = navigator.userAgent;
   if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+  // El iPad se presenta como una Mac; las Mac no tienen pantalla táctil.
+  if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return 'ios';
   if (/Android/i.test(ua)) return 'android';
   return 'other';
 }

@@ -88,6 +88,8 @@ interface LibraryRoute {
 let containerRef: HTMLElement | null = null;
 let overlayRef: HTMLElement | null = null;
 let searchQuery = '';
+/** What was typed on the tabs, kept for when the user comes back from a folder or list. */
+let rootQuery = '';
 let sortMode: SortMode = 'title';
 let playlistsCache: Playlist[] = [];
 let favoriteKeys = new Set<string>();
@@ -169,6 +171,8 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
   overlayRef = overlay;
 
   const isRoot = route.type === 'root';
+  // "rock" finds the Rock folder, but would then hide every song inside it.
+  searchQuery = isRoot ? rootQuery : '';
 
   const libraryView = document.createElement('div');
   libraryView.className = 'library-view fade-in';
@@ -246,6 +250,7 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
   searchInput.value = searchQuery;
   searchInput.addEventListener('input', (e) => {
     searchQuery = (e.currentTarget as HTMLInputElement).value;
+    if (isRoot) rootQuery = searchQuery;
     renderContent();
   });
 
@@ -367,9 +372,11 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
     if (isWmaFile(file)) {
       detailEl.textContent = `Transcodificando: ${file.name}`;
       try {
-        blob = await transcodeWma(file, (prog: number) => {
+        const wav = await transcodeWma(file, (prog: number) => {
           detailEl.textContent = `WMA ${prog}% — ${file.name}`;
         });
+        // With its real name, or sharing it would send a WAV called .mp3
+        blob = new File([wav], file.name.replace(/\.wma$/i, '') + '.wav', { type: wav.type });
       } catch (err) {
         console.error('WMA transcode error', err);
         failed++;
@@ -440,7 +447,7 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
     showToast(
       `${pluralTracks(newTracks.length)} agregada${newTracks.length === 1 ? '' : 's'}` +
         (withLyrics ? ` · ${withLyrics} con letra` : '') +
-        (failed ? ` · ${failed} no se pudo leer` : '')
+        (failed ? ` · ${failed} sin poder leer` : '')
     );
   } else if (failed) {
     showToast(`No se pudo leer ${pluralTracks(failed)}`, 'error');

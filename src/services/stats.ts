@@ -123,6 +123,7 @@ export function applyResumeSeek(track: Track | null | undefined): number {
   const audio = audioEngine.audio;
   const seek = () => {
     audio.removeEventListener('loadedmetadata', seek);
+    if (audioEngine.getCurrentTrack() !== track) return;
     if (Number.isFinite(audio.duration) && position < audio.duration - 5) {
       audioEngine.seek(position);
     }
