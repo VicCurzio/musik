@@ -17,11 +17,19 @@ https://viccurzio.github.io/musik/?demo=1
 - **Normalización de volumen:** ganancia medida por pista, para que no salte el nivel entre canciones.
 - **Letras sincronizadas:** si hay un `.lrc` junto a la canción, se parsea y se sigue en pantalla.
 - **Temporizador de apagado** y modo de controles grandes.
-- **Formatos:** MP3, WAV, FLAC, OGG, M4A, AAC y WMA (convertido en el navegador con ffmpeg.wasm).
-- **PWA:** instalable en Android y escritorio, funciona sin conexión.
+- **Formatos:** MP3, WAV, FLAC, OGG, M4A, AAC y WMA (convertido en el navegador con ffmpeg.wasm; el primero necesita internet para bajar el conversor).
+- **PWA:** instalable en Android, iPhone y escritorio, funciona sin conexión.
 - **Segundo plano:** Media Session API, con controles en la pantalla de bloqueo.
 - **Integración con el sistema:** "Abrir con Musik" desde el explorador de archivos y compartir canciones a la app.
 - **Temas:** oscuro, claro o automático, con cinco colores de acento.
+
+## Cómo se usa
+
+1. Abrí https://viccurzio.github.io/musik/ e instalala (Ajustes > Instalar app). En iPhone, instalala antes de importar.
+2. En Biblioteca, tocá **Archivos** o **Carpeta**. Musik guarda una copia, así que la música ocupa espacio dos veces.
+3. En **Mis listas**, creá una lista y tocá **Agregar canciones**.
+4. En Ajustes > Respaldo, exportá tus listas y favoritos. El respaldo no incluye el audio: guardá los archivos originales.
+5. Para recuperar tus listas, importá el respaldo y los mismos archivos, en cualquier orden.
 
 ### Biblioteca de ejemplo
 
@@ -80,7 +88,7 @@ Iconos y social card: `npm run icons` (corre solo dentro de `npm run build`).
 ## Verificación
 
 ```bash
-npm test         # vitest: motor de audio, utilidades y features
+npm test         # vitest: motor de audio, biblioteca guardada, utilidades y features
 npm run typecheck  # tsc
 npm run test:watch
 ```
@@ -95,20 +103,18 @@ una canción.
 
 Para instalar la app en un teléfono hay que servirla bajo HTTPS.
 
-1. **Vercel** (más fácil): conectá el repositorio y se configura solo (usa `npm run build` y `dist` como directorio de salida).
+GitHub Pages (https://viccurzio.github.io/musik/):
 
-2. **GitHub Pages** (URL: https://viccurzio.github.io/musik/):
+Ya está configurado y no hay nada que hacer a mano: Pages toma su contenido
+de GitHub Actions, y el workflow `Deploy to GitHub Pages` compila y publica
+en cada push a `main`. El estado de la última publicación es la insignia de
+arriba.
 
-   Ya está configurado y no hay nada que hacer a mano: Pages toma su contenido
-   de GitHub Actions, y el workflow `Deploy to GitHub Pages` compila y publica
-   en cada push a `main`. El estado de la última publicación es la insignia de
-   arriba.
-
-   Si en Actions aparece *"your account is locked due to a billing issue"*, no
-   es un error del código: GitHub bloquea los workflows hasta que se arregle la
-   facturación en [github.com/settings/billing](https://github.com/settings/billing).
-   Hasta entonces el sitio publicado se queda en la última versión que llegó a
-   compilar.
+Si en Actions aparece *"your account is locked due to a billing issue"*, no
+es un error del código: GitHub bloquea los workflows hasta que se arregle la
+facturación en [github.com/settings/billing](https://github.com/settings/billing).
+Hasta entonces el sitio publicado se queda en la última versión que llegó a
+compilar.
 
 ## Entrega y versiones
 

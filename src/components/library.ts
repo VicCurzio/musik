@@ -19,6 +19,10 @@ import {
   getSettings,
   saveSettings,
   requestPersistentStorage,
+  relinkTrackKeys,
+  wasStorageWarningShown,
+  setStorageWarningShown,
+  updateTrackPath,
 } from '../services/libraryStore';
 import { updateTrackGain } from '../services/libraryStore';
 import {
@@ -38,7 +42,7 @@ import {
   getPlayCount,
   applyResumeSeek,
 } from '../services/stats';
-import { getTrackKey, getTopLevelFolder, trackBelongsToFolder } from '../utils/trackKey';
+import { findMatchingKey, getTrackKey, indexKeys, getTopLevelFolder, trackBelongsToFolder } from '../utils/trackKey';
 import { normalize, compareText, escapeHtml, escapeAttr, pluralTracks } from '../utils/text';
 import { overlayRoot } from '../utils/overlayRoot';
 import { showSheet, showConfirm, showPrompt, showForm, closeAllOverlays } from './dialogs';
@@ -49,6 +53,8 @@ import type { Playlist, SortMode, Track } from '../types';
 import type { SheetItem } from './dialogs';
 
 const CHUNK_SIZE = 60;
+/** Songs saved at a time while importing: what is saved survives an interruption. */
+const IMPORT_BATCH = 25;
 
 const TABS = [
   { id: 'all', label: 'Todas' },
@@ -98,6 +104,8 @@ let route: LibraryRoute = { type: 'root', tab: 'all', value: null };
 
 /** Tracks currently on screen, used for surgical "now playing" updates. */
 let renderedTracks: Track[] = [];
+/** The stored library could not be read: it is not empty, it is out of reach. */
+let libraryUnavailable = false;
 let chunkObserver: IntersectionObserver | null = null;
 
 const svgs = {
@@ -144,6 +152,15 @@ function createImportOverlay() {
   `;
   overlayRoot().appendChild(overlay);
   return overlay;
+}
+
+/** Called at startup when the database cannot be read. */
+export function markLibraryUnavailable(): void {
+  libraryUnavailable = true;
+}
+
+export function isLibraryUnavailable(): boolean {
+  return libraryUnavailable;
 }
 
 /**
@@ -260,7 +277,12 @@ export function renderLibrary(container: HTMLElement, params: string[] = []): vo
   audioEngine.on('trackChange', onPlaybackChange);
   audioEngine.on('stateChange', onPlaybackChange);
 
-  loadState().then(() => renderContent());
+  loadState()
+    .catch((err) => {
+      console.error('No se pudo leer la biblioteca:', err);
+      markLibraryUnavailable();
+    })
+    .then(() => renderContent());
 }
 
 function parseRoute(params: string[]): LibraryRoute {
@@ -323,6 +345,11 @@ export async function handleImport(
   fileList: File[] | FileList,
   overlay: HTMLElement
 ): Promise<void> {
+  if (libraryUnavailable) {
+    showToast('No pudimos abrir tu biblioteca: reintentá antes de importar', 'error');
+    return;
+  }
+
   const all: File[] = Array.from(fileList);
   const files = all.filter(isAudioFile);
 
@@ -334,6 +361,7 @@ export async function handleImport(
   overlay.classList.add('visible');
   try {
     await importFiles(all, files, overlay);
+    await relinkTrackKeys(audioEngine.tracks.map((t) => t.key));
   } catch (err) {
     console.error('Error importando:', err);
     showToast('No se pudo completar la importación', 'error');
@@ -358,7 +386,28 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
   const newTracks: Track[] = [];
   let failed = 0;
   const existingKeys = new Set(audioEngine.tracks.map((t) => t.key));
+  const existingIndex = indexKeys(existingKeys);
   let processed = 0;
+  let batch: Track[] = [];
+  let savedCount = 0;
+  let saved = true;
+
+  const flush = async () => {
+    if (!batch.length) return;
+    const tracks = batch;
+    batch = [];
+    newTracks.push(...tracks);
+    audioEngine.addTracks(tracks);
+    if (!saved) return;
+    try {
+      await persistTracks(tracks);
+      savedCount += tracks.length;
+    } catch (err) {
+      // Usually a full phone: they play now, but will be gone on the next open.
+      console.error('No se pudieron guardar las canciones:', err);
+      saved = false;
+    }
+  };
 
   for (const file of files) {
     processed++;
@@ -367,6 +416,17 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
 
     const key = getTrackKey(file);
     if (existingKeys.has(key)) continue;
+
+    // The same file, imported before some other way.
+    const matchingKey = findMatchingKey(key, existingIndex);
+    if (matchingKey) {
+      const known = audioEngine.tracks.find((t) => t.key === matchingKey);
+      if (known && !known.relativePath && file.webkitRelativePath) {
+        await updateTrackPath(known.id, file.webkitRelativePath);
+        known.relativePath = file.webkitRelativePath;
+      }
+      continue;
+    }
 
     let blob: Blob = file;
     if (isWmaFile(file)) {
@@ -396,7 +456,7 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
       }
     }
 
-    newTracks.push({
+    batch.push({
       id: crypto.randomUUID(),
       key,
       relativePath: file.webkitRelativePath || '',
@@ -416,21 +476,13 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
       addedAt: Date.now(),
     });
     existingKeys.add(key);
+    if (batch.length >= IMPORT_BATCH) await flush();
   }
+  await flush();
 
   if (newTracks.length) {
-    textEl.textContent = 'Guardando en el teléfono...';
-    detailEl.textContent = `${newTracks.length} canciones`;
-    audioEngine.addTracks(newTracks);
-    let saved = true;
-    try {
-      await persistTracks(newTracks);
-      await requestPersistentStorage();
-    } catch (err) {
-      // Usually a full phone: they play now, but will be gone on the next open.
-      console.error('No se pudieron guardar las canciones:', err);
-      saved = false;
-    }
+    const isProtected = await requestPersistentStorage();
+    const warnUnprotected = !isProtected && !(await wasStorageWarningShown());
 
     // Levelling runs afterwards, in the background: it decodes each file, which
     // is far too slow to keep the import spinner up for.
@@ -439,15 +491,23 @@ async function importFiles(all: File[], files: File[], overlay: HTMLElement): Pr
     });
 
     if (!saved) {
-      showToast('No se pudieron guardar: revisá si queda espacio. Suenan hasta cerrar la app', 'error');
+      showToast(
+        `Se guardaron ${savedCount} de ${newTracks.length}: revisá si queda espacio. El resto suena hasta cerrar la app`,
+        'error'
+      );
       return;
     }
+
+    if (warnUnprotected) await setStorageWarningShown();
 
     const withLyrics = newTracks.filter((t) => t.lyrics).length;
     showToast(
       `${pluralTracks(newTracks.length)} agregada${newTracks.length === 1 ? '' : 's'}` +
         (withLyrics ? ` · ${withLyrics} con letra` : '') +
-        (failed ? ` · ${failed} sin poder leer` : '')
+        (failed ? ` · ${failed} sin poder leer` : '') +
+        (warnUnprotected
+          ? '. El navegador podría borrarlas si falta espacio: instalá la app o activá la protección en Ajustes'
+          : '')
     );
   } else if (failed) {
     showToast(`No se pudo leer ${pluralTracks(failed)}`, 'error');
@@ -483,6 +543,8 @@ async function seedDemoExtras() {
  * @returns {Promise<number>} cuántas pistas se agregaron
  */
 export async function loadDemoLibrary({ silent = false } = {}) {
+  if (libraryUnavailable) return 0;
+
   const existingKeys = new Set(audioEngine.tracks.map((t) => t.key));
   if (DEMO_TRACK_KEYS.every((key) => existingKeys.has(key))) {
     if (!silent) showToast('Las canciones de ejemplo ya están en tu biblioteca', 'error');
@@ -552,6 +614,19 @@ function renderContent() {
 
   disconnectChunkObserver();
 
+  if (libraryUnavailable) {
+    listEl.innerHTML = `
+      <div class="empty-library">
+        <div class="empty-icon">${svgs.note}</div>
+        <h2>No pudimos abrir tu biblioteca</h2>
+        <p>No borramos nada: el navegador no nos dejó leerla. Probá de nuevo o cerrá y volvé a abrir la app.</p>
+        <button type="button" class="btn-demo-primary" id="btnRetryLibrary">Reintentar</button>
+      </div>
+    `;
+    qs(listEl, '#btnRetryLibrary').addEventListener('click', () => window.location.reload());
+    return;
+  }
+
   if (route.type === 'root') {
     renderRootTab(listEl);
     return;
@@ -599,6 +674,14 @@ function renderRootTab(listEl: HTMLElement) {
   }
 }
 
+function noResultsHtml(): string {
+  return `<div class="empty-library"><p>No hay resultados para "${escapeHtml(searchQuery)}"</p></div>`;
+}
+
+function matchesSearch(name: string): boolean {
+  return !searchQuery.trim() || normalize(name).includes(normalize(searchQuery.trim()));
+}
+
 function renderEmptySmartList(listEl: HTMLElement) {
   const meta = smartListMeta(route.value);
   listEl.innerHTML = `
@@ -615,7 +698,12 @@ function renderSmartLists(listEl: HTMLElement) {
   const entries = [
     ...Object.entries(SMART_LISTS),
     ...Object.entries(EXTRA_SMART_LISTS),
-  ];
+  ].filter(([, meta]) => matchesSearch(meta.name));
+
+  if (!entries.length) {
+    listEl.innerHTML = noResultsHtml();
+    return;
+  }
 
   listEl.innerHTML = entries
     .map(([id, meta]) => {
@@ -817,9 +905,12 @@ function renderGroupList(
     groups.get(name).push(track);
   }
 
-  const filtered = [...groups.entries()].filter(([name]) =>
-    searchQuery ? normalize(name).includes(normalize(searchQuery)) : true
-  );
+  const filtered = [...groups.entries()].filter(([name]) => matchesSearch(name));
+
+  if (!filtered.length && groups.size) {
+    listEl.innerHTML = noResultsHtml();
+    return;
+  }
 
   if (!filtered.length) {
     listEl.innerHTML = `
@@ -881,9 +972,12 @@ function renderFolderList(listEl: HTMLElement) {
     folders.get(name).push(track);
   }
 
-  const filtered = [...folders.entries()].filter(([name]) =>
-    searchQuery ? normalize(name).includes(normalize(searchQuery)) : true
-  );
+  const filtered = [...folders.entries()].filter(([name]) => matchesSearch(name));
+
+  if (!filtered.length && folders.size) {
+    listEl.innerHTML = noResultsHtml();
+    return;
+  }
 
   if (!filtered.length) {
     listEl.innerHTML = `
@@ -957,9 +1051,16 @@ function renderPlaylistList(listEl: HTMLElement) {
     return;
   }
 
+  const visible = playlistsCache.filter((pl) => matchesSearch(pl.name));
+  if (!visible.length) {
+    listEl.innerHTML = createRow + noResultsHtml();
+    bindCreatePlaylist(listEl);
+    return;
+  }
+
   listEl.innerHTML =
     createRow +
-    playlistsCache
+    visible
       .map((pl) => {
         const count = pl.trackKeys.filter((k) => audioEngine.findIndexByKey(k) !== -1).length;
         const total = pl.trackKeys.length;
@@ -1214,7 +1315,7 @@ function renderTrackItems(listEl: HTMLElement, tracks: Track[], context: ListCon
 
   if (!filtered.length) {
     listEl.innerHTML = searchQuery
-      ? `<div class="empty-library"><p>No hay resultados para "${escapeHtml(searchQuery)}"</p></div>`
+      ? noResultsHtml()
       : `<div class="empty-library"><p>No hay canciones acá.</p></div>`;
     return;
   }

@@ -22,7 +22,12 @@ import { restorePlaybackState, trackPlaybackState } from './services/playbackSta
 import { enqueueLoudnessAnalysis } from './services/loudness';
 import { trackListeningStats } from './services/stats';
 import { takeSharedFiles, listenForLaunchFiles } from './services/externalFiles';
-import { importExternalFiles, loadDemoLibrary } from './components/library';
+import {
+  importExternalFiles,
+  isLibraryUnavailable,
+  loadDemoLibrary,
+  markLibraryUnavailable,
+} from './components/library';
 import { showWhatsNewIfUpdated } from './components/whatsNew';
 import { applyTheme, ACCENTS, type AccentKey } from './utils/theme';
 import { overlayRoot } from './utils/overlayRoot';
@@ -214,7 +219,7 @@ export function showToast(message: string, type: 'success' | 'error' = 'success'
   setTimeout(() => {
     toast.classList.remove('visible');
     setTimeout(() => toast.remove(), 400);
-  }, 3000);
+  }, Math.max(3000, message.length * 70));
 }
 
 // ----- Keyboard shortcuts (desktop) -----
@@ -279,6 +284,7 @@ window.__musikNavigate = navigateTo;
 
 async function bootstrapLibrary() {
   const loader = document.getElementById('boot-loader');
+  let loaded = false;
   try {
     await migrateTrackKeys();
 
@@ -301,29 +307,30 @@ async function bootstrapLibrary() {
     audioEngine.setNormalizeEnabled(settings.normalizeVolume !== false);
     document.documentElement.classList.toggle('big-controls', !!settings.bigControls);
 
-    if (settings.persistLibrary) {
-      const tracks = await loadAllTracks();
-      if (tracks.length > 0) {
-        audioEngine.setTracks(tracks);
-        // A library worth keeping is a library worth protecting from eviction.
-        requestPersistentStorage();
+    const tracks = await loadAllTracks();
+    loaded = true;
+    if (tracks.length > 0) {
+      audioEngine.setTracks(tracks);
+      // A library worth keeping is a library worth protecting from eviction.
+      requestPersistentStorage();
 
-        // Songs left unmeasured because the app was closed right after importing.
-        if (settings.normalizeVolume !== false) {
-          setTimeout(() => {
-            enqueueLoudnessAnalysis(tracks, async (track, result) => {
-              await updateTrackGain(track.id, result.gainDb);
-            });
-          }, 10_000);
-        }
+      // Songs left unmeasured because the app was closed right after importing.
+      if (settings.normalizeVolume !== false) {
+        setTimeout(() => {
+          enqueueLoudnessAnalysis(tracks, async (track, result) => {
+            await updateTrackGain(track.id, result.gainDb);
+          });
+        }, 10_000);
       }
-      await restorePlaybackState();
     }
+    await restorePlaybackState();
 
     trackPlaybackState();
     await trackListeningStats();
   } catch (err) {
     console.error('Error restoring library:', err);
+    // Songs that could not be read are not songs that are gone: say so.
+    if (!loaded) markLibraryUnavailable();
   } finally {
     if (loader) loader.remove();
   }
@@ -331,6 +338,9 @@ async function bootstrapLibrary() {
 
 /** Songs opened with Musik or shared into it from another app. */
 async function handleExternalFiles() {
+  // Taking the shared files empties their inbox: leave them there for the retry.
+  if (isLibraryUnavailable()) return;
+
   listenForLaunchFiles(async (files) => {
     await importExternalFiles(files);
     navigateTo('library');

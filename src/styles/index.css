@@ -1272,7 +1272,7 @@ ul, ol {
   position: fixed;
   top: 20px;
   left: 50%;
-  transform: translateX(-50%) translateY(-100px);
+  transform: translateX(-50%) translateY(calc(-100% - 40px));
   background: rgba(20, 15, 40, 0.95);
   border: 1px solid rgba(var(--tint-rgb), 0.1);
   backdrop-filter: blur(20px);
@@ -1282,7 +1282,9 @@ ul, ol {
   font-size: 14px;
   z-index: 300;
   transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
   font-weight: 500;
 }

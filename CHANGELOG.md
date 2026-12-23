@@ -8,6 +8,24 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ## [Sin publicar]
 
+### Agregado
+
+- Si el navegador puede borrar tu música cuando falta espacio, la app te avisa una vez al importar.
+- El buscador también filtra tus listas y las automáticas.
+
+### Cambiado
+
+- La biblioteca se guarda siempre: se fue el interruptor "Recordar biblioteca", que al apagarlo escondía las canciones ya guardadas. Si lo tenías apagado, vuelven a aparecer.
+- En iPhone, la app aclara que conviene instalarla antes de importar música.
+
+### Arreglado
+
+- Si se corta una importación, quedan guardadas las canciones que ya se procesaron. Antes se perdían todas.
+- Si no se puede abrir la biblioteca, la app lo dice y deja reintentar, en vez de mostrarla vacía.
+- Al recuperar un respaldo, las listas encuentran sus canciones aunque las importes de otra forma (sueltas o por carpeta).
+- Importar los mismos archivos sueltos y por carpeta ya no los duplica.
+- Buscar un artista, álbum, género o carpeta que no existe dice que no hay resultados.
+- Los avisos largos se leen completos en el teléfono.
 
 ## [1.5.0] - 2026-12-23
 

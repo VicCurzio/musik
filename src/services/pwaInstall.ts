@@ -71,7 +71,7 @@ export function getInstallHint(): InstallHint {
     return {
       type: 'ios',
       message:
-        'En Safari: tocá el botón Compartir (cuadrado con flecha) y elegí «Añadir a pantalla de inicio».',
+        'En Safari: tocá el botón Compartir (cuadrado con flecha) y elegí «Añadir a pantalla de inicio». Hacelo antes de importar tu música: la app instalada puede no ver lo que cargaste en Safari.',
     };
   }
   if (platform === 'android' && canPromptInstall()) {

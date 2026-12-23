@@ -18,6 +18,7 @@ import type {
   Track,
   TrackRecord,
 } from '../types';
+import { findMatchingKey, indexKeys } from '../utils/trackKey';
 
 const DB_NAME = 'musik-db';
 const DB_VERSION = 1;
@@ -50,7 +51,6 @@ interface MusikDB extends DBSchema {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  persistLibrary: true,
   eqEnabled: true,
   eqBands: [0, 0, 0, 0, 0],
   eqPreset: 'flat',
@@ -214,6 +214,15 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
+/** The "the browser may delete your music" notice is given only once. */
+export async function wasStorageWarningShown(): Promise<boolean> {
+  return (await readMeta<boolean>('storageWarningShown')) === true;
+}
+
+export async function setStorageWarningShown(): Promise<void> {
+  await writeMeta<boolean>('storageWarningShown', true);
+}
+
 export async function isStoragePersisted(): Promise<boolean> {
   if (!navigator.storage?.persisted) return false;
   try {
@@ -265,9 +274,6 @@ function trackToRecord(track: Track): TrackRecord | null {
  */
 export async function persistTracks(tracks: Track[]): Promise<void> {
   if (!tracks?.length) return;
-
-  const settings = await getSettings();
-  if (!settings.persistLibrary) return;
 
   const records = tracks
     .map(trackToRecord)
@@ -324,6 +330,15 @@ export async function updateTrackArtwork(
   record.artworkBlob = artworkBlob;
   await db.put('tracks', record);
   return record;
+}
+
+/** Give a loose song the folder it was later found in. Its key does not change. */
+export async function updateTrackPath(id: string, relativePath: string): Promise<void> {
+  const db = await getDB();
+  const record = await db.get('tracks', id);
+  if (!record) return;
+  record.relativePath = relativePath;
+  await db.put('tracks', record);
 }
 
 /** Update editable tags without rewriting the audio blob. */
@@ -519,6 +534,30 @@ export async function placeTrackKeyInPlaylist(
   return playlist;
 }
 
+/**
+ * Reconnect playlists and favourites with songs that came back under another
+ * path (a backup made from a folder, the same files imported loose…).
+ * Keys with no clear match are left alone: their song may still be imported.
+ */
+export async function relinkTrackKeys(libraryKeys: string[]): Promise<void> {
+  const present = new Set(libraryKeys);
+  const index = indexKeys(libraryKeys);
+  const relink = (keys: string[]) => [
+    ...new Set(keys.map((k) => (present.has(k) ? k : (findMatchingKey(k, index) ?? k)))),
+  ];
+  const changed = (before: string[], after: string[]) =>
+    before.length !== after.length || before.some((k, i) => k !== after[i]);
+
+  for (const playlist of await getPlaylists()) {
+    const trackKeys = relink(playlist.trackKeys);
+    if (changed(playlist.trackKeys, trackKeys)) await savePlaylist({ ...playlist, trackKeys });
+  }
+
+  const favorites = await getFavoriteKeys();
+  const relinked = relink(favorites);
+  if (changed(favorites, relinked)) await setFavoriteKeys(relinked);
+}
+
 async function pruneKeyFromPlaylists(trackKey: string): Promise<void> {
   const db = await getDB();
   const playlists = await db.getAll('playlists');
@@ -671,7 +710,6 @@ export async function importBackup(
     const incoming = backup.settings as unknown as Record<string, unknown>;
     const restored: Record<string, unknown> = {};
     for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
-      if (key === 'persistLibrary') continue; // about this device, not the user's taste
       const value = incoming[key];
       if (typeof value !== typeof fallback) continue;
       if (Array.isArray(fallback)) {

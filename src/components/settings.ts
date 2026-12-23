@@ -9,6 +9,7 @@ import {
   isStoragePersisted,
   exportBackup,
   importBackup,
+  relinkTrackKeys,
 } from '../services/libraryStore';
 import { showToast } from '../main.js';
 import {
@@ -227,21 +228,6 @@ async function render() {
       <div class="settings-card">
         <div class="settings-item">
           <div class="item-left">
-            <div class="item-icon green">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-            </div>
-            <div>
-              <div class="item-label">Recordar biblioteca</div>
-              <div class="item-sublabel">Guarda tu música en el teléfono</div>
-            </div>
-          </div>
-          <label class="toggle-switch">
-            <input type="checkbox" id="persistLibrary" ${settings.persistLibrary ? 'checked' : ''}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
-        <div class="settings-item">
-          <div class="item-left">
             <div class="item-icon purple">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             </div>
@@ -318,7 +304,7 @@ async function render() {
           <input type="file" id="backupPicker" class="hidden-input" accept="application/json,.json">
         </div>
       </div>
-      <p class="settings-hint">El respaldo guarda listas, favoritos y preferencias, no las canciones. Si vaciás la biblioteca y volvés a importar los mismos archivos, las listas se reconstruyen solas.</p>
+      <p class="settings-hint">El respaldo guarda listas, favoritos y preferencias, no las canciones. Para recuperar tus listas, importá el respaldo y los mismos archivos de música, en cualquier orden.</p>
     </div>
 
     <div class="app-about">
@@ -479,17 +465,6 @@ function bindSettings(view: HTMLElement): void {
   view.querySelector('#btnChangelog')?.addEventListener('click', () => showFullChangelog());
 
   // ----- Library -----
-  const persistLibrary = qsOrNull<HTMLInputElement>(view, '#persistLibrary');
-  persistLibrary?.addEventListener('change', async () => {
-    await saveSettings({ persistLibrary: persistLibrary.checked });
-    if (persistLibrary.checked) await requestPersistentStorage();
-    showToast(
-      persistLibrary.checked
-        ? 'Las nuevas importaciones se guardarán'
-        : 'Solo sesión actual (sin guardar nuevas canciones)'
-    );
-  });
-
   view.querySelector('#btnPersist')?.addEventListener('click', async () => {
     const granted = await requestPersistentStorage();
     showToast(
@@ -563,6 +538,7 @@ async function handleImport(file: File): Promise<void> {
   try {
     const data = JSON.parse(await file.text());
     const result = await importBackup(data);
+    await relinkTrackKeys(audioEngine.tracks.map((t) => t.key));
 
     const settings = await getSettings();
     applyTheme(settings.theme, settings.accent as AccentKey);
