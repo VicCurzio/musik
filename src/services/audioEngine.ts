@@ -81,6 +81,8 @@ export class AudioEngine {
   shuffleOrder: number[];
   /** Restrict next/prev to these track indices. */
   playbackScope: number[] | null;
+  /** La lista propia de la que salió el scope, si salió de una. */
+  scopePlaylistId: string | null;
   /** Explicit "play next" queue, consumed before the scope. */
   upNext: number[];
   volume: number;
@@ -124,6 +126,7 @@ export class AudioEngine {
     this.repeatMode = 'off';
     this.shuffleOrder = [];
     this.playbackScope = null;
+    this.scopePlaylistId = null;
     this.upNext = [];
     this._listeners = new Map();
     this.volume = 1.0;
@@ -168,6 +171,7 @@ export class AudioEngine {
     this.currentIndex = -1;
     this.shuffleOrder = [];
     this.playbackScope = null;
+    this.scopePlaylistId = null;
     this.upNext = [];
     this.audio.removeAttribute('src');
     this.audio.load();
@@ -210,7 +214,10 @@ export class AudioEngine {
 
     if (this.playbackScope) {
       this.playbackScope = drop(this.playbackScope);
-      if (!this.playbackScope.length) this.playbackScope = null;
+      if (!this.playbackScope.length) {
+        this.playbackScope = null;
+        this.scopePlaylistId = null;
+      }
     }
     this.shuffleOrder = drop(this.shuffleOrder);
     this.upNext = drop(this.upNext);
@@ -235,28 +242,61 @@ export class AudioEngine {
     return true;
   }
 
-  /** @param indices — indices into this.tracks */
-  setPlaybackScope(indices: number[]): void {
+  /**
+   * @param indices — indices into this.tracks
+   * @param playlistId — the playlist they come from, if any
+   */
+  setPlaybackScope(indices: number[], playlistId: string | null = null): void {
     this.playbackScope = indices.length > 0 ? [...indices] : null;
+    this.scopePlaylistId = this.playbackScope ? playlistId : null;
     if (this.shuffleMode) this._generateShuffleOrder();
   }
 
   clearPlaybackScope(): void {
     this.playbackScope = null;
+    this.scopePlaylistId = null;
     if (this.shuffleMode) this._generateShuffleOrder();
+  }
+
+  /**
+   * The playlist being played was edited (reordered, songs added or removed):
+   * follow the new contents without interrupting the current song.
+   */
+  updatePlaylistScope(playlistId: string, indices: number[]): void {
+    if (!this.playbackScope || this.scopePlaylistId !== playlistId) return;
+
+    const next = [...indices];
+    // If the song playing was just taken out of the list, keep its place until
+    // it ends; otherwise there would be no way to tell which one comes next.
+    const pos = this.playbackScope.indexOf(this.currentIndex);
+    if (pos !== -1 && !next.includes(this.currentIndex)) {
+      next.splice(Math.min(pos, next.length), 0, this.currentIndex);
+    }
+    if (!next.length) return;
+
+    this.playbackScope = next;
+    if (this.shuffleMode) {
+      // Keep the order already drawn, so songs that already played do not repeat.
+      const kept = this.shuffleOrder.filter((i) => next.includes(i));
+      this.shuffleOrder = [...kept, ...next.filter((i) => !kept.includes(i))];
+    }
   }
 
   /**
    * Play a subset (folder or playlist).
    * @param startIndex — index into this.tracks; defaults to the first
+   * @param playlistId — the playlist they come from, if any
    */
-  playScope(indices: number[], startIndex?: number): void {
+  playScope(indices: number[], startIndex?: number, playlistId: string | null = null): void {
     if (!indices.length) return;
-    this.setPlaybackScope(indices);
     const first = indices[0];
     const start =
       startIndex !== undefined && indices.includes(startIndex) ? startIndex : first;
     if (start === undefined) return;
+    // Before the scope: the shuffle order starts from the current song, and
+    // whatever lands ahead of it would never be played.
+    this.currentIndex = start;
+    this.setPlaybackScope(indices, playlistId);
     void this.play(start);
   }
 

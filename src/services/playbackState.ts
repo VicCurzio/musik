@@ -21,6 +21,10 @@ function persistNow(): Promise<unknown> {
     volume: audioEngine.volume,
     shuffle: audioEngine.shuffleMode,
     repeat: audioEngine.repeatMode,
+    scopeKeys: audioEngine.playbackScope
+      ? audioEngine.getScopeIndices().flatMap((i) => audioEngine.tracks[i]?.key ?? [])
+      : null,
+    scopePlaylistId: audioEngine.scopePlaylistId,
   }).catch((err) => console.warn('No se pudo guardar el estado:', err));
 }
 
@@ -50,7 +54,7 @@ export function trackPlaybackState(): void {
 
 /**
  * Re-arm the engine with the previous session: volume, shuffle, repeat, and
- * the last song cued at its last position (paused — browsers do not allow
+ * the list it was playing from, and the last song cued at its last position (paused — browsers do not allow
  * autoplay without a gesture anyway).
  */
 export async function restorePlaybackState(): Promise<boolean> {
@@ -64,6 +68,12 @@ export async function restorePlaybackState(): Promise<boolean> {
     const index = audioEngine.findIndexByKey(state.trackKey);
     if (index !== -1) {
       audioEngine.cue(index, state.position || 0);
+      if (state.scopeKeys?.length) {
+        audioEngine.setPlaybackScope(
+          audioEngine.getIndicesByKeys(state.scopeKeys),
+          state.scopePlaylistId
+        );
+      }
       return true;
     }
   }

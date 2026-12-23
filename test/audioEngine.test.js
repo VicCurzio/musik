@@ -172,6 +172,39 @@ describe('shuffle', () => {
   });
 });
 
+describe('playlist scope', () => {
+  it('follows the new order when the playing playlist is edited', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 2, 4], 2, 'lista');
+    engine.updatePlaylistScope('lista', [2, 0, 4]);
+    engine.next();
+    expect(engine.currentIndex).toBe(0);
+  });
+
+  it('ignores edits to a playlist that is not playing', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 2, 4], 2, 'lista');
+    engine.updatePlaylistScope('otra', [1, 3]);
+    expect(engine.playbackScope).toEqual([0, 2, 4]);
+  });
+
+  it('continues with the list when the current song is taken out of it', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 2, 4], 2, 'lista');
+    engine.updatePlaylistScope('lista', [0, 4]);
+    engine.next();
+    expect(engine.currentIndex).toBe(4);
+  });
+
+  it('shuffles from the chosen song so none is skipped', () => {
+    const engine = makeEngine(20);
+    engine.toggleShuffle();
+    engine.playScope([3, 5, 7, 9], 7, 'lista');
+    expect(engine.shuffleOrder[0]).toBe(7);
+    expect(engine.shuffleOrder).toHaveLength(4);
+  });
+});
+
 describe('EQ presets', () => {
   it('reports the matching preset and falls back to custom', () => {
     const engine = makeEngine();

@@ -1711,6 +1711,38 @@ ul, ol {
   padding-right: 8px;
 }
 
+.track-drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 36px;
+  margin: -12px -8px -12px -14px;
+  color: var(--text-secondary);
+  cursor: grab;
+  flex-shrink: 0;
+  /* Sin esto el dedo desplaza la pantalla en vez de mover la canción. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.track-drag-handle svg {
+  width: 20px;
+  height: 20px;
+}
+
+.track-item.dragging {
+  background: var(--surface-hover);
+  border-color: var(--accent-purple);
+  transform: none;
+}
+
+.track-item.dragging .track-drag-handle {
+  cursor: grabbing;
+}
+
 /* ----- Action sheet (Android-style) ----- */
 .action-sheet-overlay {
   position: fixed;

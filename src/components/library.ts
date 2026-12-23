@@ -10,6 +10,7 @@ import {
   addTrackKeyToPlaylist,
   removeTrackKeyFromPlaylist,
   moveTrackKeyInPlaylist,
+  placeTrackKeyInPlaylist,
   removeTrack,
   updateTrackMeta,
   getFavoriteKeys,
@@ -107,6 +108,7 @@ const svgs = {
   heartFilled: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1L12 21l7.7-7.6 1.1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>`,
   artist: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
   album: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>`,
+  grip: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>`,
   sort: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="9" y2="18"/></svg>`,
   genre: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
 };
@@ -281,6 +283,13 @@ async function loadState() {
   playlistsCache = playlists;
   favoriteKeys = new Set(favorites);
   sortMode = settings.sortMode || 'title';
+
+  // Every playlist edit goes through here: if it is the one playing, what comes
+  // next has to match what is on screen.
+  const playing = playlists.find((p) => p.id === audioEngine.scopePlaylistId);
+  if (playing) {
+    audioEngine.updatePlaylistScope(playing.id, audioEngine.getIndicesByKeys(playing.trackKeys));
+  }
 }
 
 // A track was added or removed: the list itself changed.
@@ -684,7 +693,7 @@ function playCurrentScope() {
     showToast('No hay canciones disponibles', 'error');
     return;
   }
-  audioEngine.playScope(indices);
+  audioEngine.playScope(indices, undefined, route.type === 'playlist' ? route.value : null);
   window.__musikNavigate('player');
 }
 
@@ -988,7 +997,7 @@ async function openPlaylistMenu(playlistId: string): Promise<void> {
       showToast('Ninguna canción de esta lista está disponible', 'error');
       return;
     }
-    audioEngine.playScope(indices);
+    audioEngine.playScope(indices, undefined, playlistId);
     window.__musikNavigate('player');
     return;
   }
@@ -1088,7 +1097,7 @@ function filterBySearch(tracks: Track[]): Track[] {
   );
 }
 
-function trackItemHtml(track: Track, index: number): string {
+function trackItemHtml(track: Track, index: number, sortable = false): string {
   const current = audioEngine.getCurrentTrack();
   const isCurrent = current && current.id === track.id;
   const eqHtml = isCurrent
@@ -1105,6 +1114,7 @@ function trackItemHtml(track: Track, index: number): string {
     <div class="track-item ${isCurrent ? 'playing' : ''}" data-id="${escapeAttr(
     track.id
   )}" data-pos="${index}">
+      ${sortable ? `<div class="track-drag-handle" aria-hidden="true">${svgs.grip}</div>` : ''}
       <div class="track-artwork">${artwork}${eqHtml}</div>
       <div class="track-info">
         <div class="track-title">${escapeHtml(track.title)}${fav}</div>
@@ -1141,8 +1151,12 @@ function renderTrackItems(listEl: HTMLElement, tracks: Track[], context: ListCon
     return;
   }
 
+  const sortable = isSortable(context);
   listEl.innerHTML =
-    filtered.slice(0, CHUNK_SIZE).map(trackItemHtml).join('') +
+    filtered
+      .slice(0, CHUNK_SIZE)
+      .map((t, i) => trackItemHtml(t, i, sortable))
+      .join('') +
     (filtered.length > CHUNK_SIZE ? '<div class="list-sentinel" id="listSentinel"></div>' : '');
 
   bindTrackItems(listEl, context);
@@ -1150,6 +1164,11 @@ function renderTrackItems(listEl: HTMLElement, tracks: Track[], context: ListCon
   if (filtered.length > CHUNK_SIZE) {
     observeChunks(listEl, filtered, context);
   }
+}
+
+/** Only a whole playlist can be reordered: in search results there are gaps. */
+function isSortable(context: ListContext): boolean {
+  return !!context.playlistId && !searchQuery.trim();
 }
 
 function observeChunks(listEl: HTMLElement, tracks: Track[], context: ListContext): void {
@@ -1168,7 +1187,7 @@ function observeChunks(listEl: HTMLElement, tracks: Track[], context: ListContex
         return;
       }
 
-      const html = next.map((t, i) => trackItemHtml(t, painted + i)).join('');
+      const html = next.map((t, i) => trackItemHtml(t, painted + i, isSortable(context))).join('');
       sentinel.insertAdjacentHTML('beforebegin', html);
       painted += next.length;
 
@@ -1194,7 +1213,7 @@ function bindTrackItems(listEl: HTMLElement, context: ListContext): void {
     item.dataset.bound = '1';
 
     item.addEventListener('click', (e) => {
-      if (closestFrom(e, '.track-menu-btn')) return;
+      if (closestFrom(e, '.track-menu-btn, .track-drag-handle')) return;
       playFromList(Number(item.dataset.pos));
     });
 
@@ -1203,7 +1222,114 @@ function bindTrackItems(listEl: HTMLElement, context: ListContext): void {
       const track = renderedTracks.find((t) => t.id === item.dataset.id);
       if (track) openTrackMenu(track, context);
     });
+
+    const handle = item.querySelector<HTMLElement>('.track-drag-handle');
+    if (handle && context.playlistId) {
+      bindDragHandle(listEl, item, handle, context.playlistId);
+    }
   });
+}
+
+/** How close to the edge of the screen the finger has to be to scroll. */
+const DRAG_EDGE_PX = 90;
+const DRAG_SCROLL_STEP = 8;
+
+/** Drag a song by its handle to another place in the playlist. */
+function bindDragHandle(
+  listEl: HTMLElement,
+  item: HTMLElement,
+  handle: HTMLElement,
+  playlistId: string
+): void {
+  handle.addEventListener('pointerdown', (down) => {
+    if (down.button !== 0 || listEl.querySelector('.track-item.dragging')) return;
+    down.preventDefault();
+    handle.setPointerCapture(down.pointerId);
+    item.classList.add('dragging');
+
+    const scroller = document.getElementById('view-container');
+    let y = down.clientY;
+    let frame = 0;
+
+    // The neighbours move, never the dragged row: taking it out of the DOM
+    // would drop the pointer capture.
+    const settle = () => {
+      for (;;) {
+        const prev = item.previousElementSibling;
+        const next = item.nextElementSibling;
+        if (prev?.matches('.track-item') && y < middleOf(prev)) item.after(prev);
+        else if (next?.matches('.track-item') && y > middleOf(next)) item.before(next);
+        else return;
+      }
+    };
+
+    const tick = () => {
+      if (scroller) {
+        const box = scroller.getBoundingClientRect();
+        const step =
+          y < box.top + DRAG_EDGE_PX
+            ? -DRAG_SCROLL_STEP
+            : y > box.bottom - DRAG_EDGE_PX
+              ? DRAG_SCROLL_STEP
+              : 0;
+        if (step) {
+          scroller.scrollBy({ top: step, behavior: 'instant' });
+          settle();
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      y = e.clientY;
+      settle();
+    };
+
+    // Also covers pointerup and pointercancel: both release the capture.
+    const onEnd = () => {
+      cancelAnimationFrame(frame);
+      handle.removeEventListener('pointermove', onMove);
+      item.classList.remove('dragging');
+      if (item.isConnected) void saveDraggedOrder(listEl, item, playlistId);
+    };
+
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('lostpointercapture', onEnd, { once: true });
+    frame = requestAnimationFrame(tick);
+  });
+}
+
+function middleOf(el: Element): number {
+  const { top, height } = el.getBoundingClientRect();
+  return top + height / 2;
+}
+
+/** Persist where the row was dropped, without repainting (it would lose the scroll). */
+async function saveDraggedOrder(
+  listEl: HTMLElement,
+  item: HTMLElement,
+  playlistId: string
+): Promise<void> {
+  const rows = qsa(listEl, '.track-item');
+  const from = Number(item.dataset.pos);
+  const to = rows.indexOf(item);
+  if (to === from) return;
+
+  const [track] = renderedTracks.splice(from, 1);
+  if (!track) return;
+  renderedTracks.splice(to, 0, track);
+  rows.forEach((row, i) => (row.dataset.pos = String(i)));
+
+  const previous = to > 0 ? renderedTracks[to - 1] : undefined;
+  try {
+    await placeTrackKeyInPlaylist(playlistId, track.key, previous?.key ?? null);
+    await loadState();
+  } catch (err) {
+    console.error('No se pudo guardar el orden de la lista:', err);
+    showToast('No se pudo guardar el orden', 'error');
+    renderContent();
+  }
 }
 
 /** Play the tapped song, scoping playback to the list it was tapped in. */
@@ -1219,7 +1345,9 @@ function playFromList(position: number): void {
 
   // Always scope to the visible list so playback follows the order on screen
   // (sorted by artist, filtered by search, inside a playlist…).
-  audioEngine.playScope(indices, startIndex);
+  // A search inside a playlist plays only the results, so it is not tied to it.
+  const playlistId = route.type === 'playlist' && !searchQuery.trim() ? route.value : null;
+  audioEngine.playScope(indices, startIndex, playlistId);
 
   const resumedAt = applyResumeSeek(track);
   if (resumedAt) showToast(`Continuando desde ${audioEngine.formatTime(resumedAt)}`);
@@ -1303,11 +1431,8 @@ async function openTrackMenu(track: Track, context: ListContext = {}): Promise<v
 
   switch (action) {
     case 'play':
-      if (index !== -1) {
-        audioEngine.clearPlaybackScope();
-        audioEngine.play(index);
-        window.__musikNavigate('player');
-      }
+      // Same as tapping the song: keep playing the list it was opened from.
+      playFromList(renderedTracks.findIndex((t) => t.key === track.key));
       break;
 
     case 'next':

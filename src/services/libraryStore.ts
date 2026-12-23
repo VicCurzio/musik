@@ -69,6 +69,8 @@ const DEFAULT_PLAYBACK_STATE: PlaybackState = {
   volume: 1,
   shuffle: false,
   repeat: 'off',
+  scopeKeys: null,
+  scopePlaylistId: null,
 };
 
 let dbPromise: Promise<IDBPDatabase<MusikDB>> | null = null;
@@ -482,6 +484,31 @@ export async function moveTrackKeyInPlaylist(
 
   playlist.trackKeys.splice(from, 1);
   playlist.trackKeys.splice(to, 0, trackKey);
+  await db.put('playlists', playlist);
+  return playlist;
+}
+
+/**
+ * Put a track right after another one (null: at the top). It is relative to a
+ * neighbour, not to a position, because a playlist can hold songs that are not
+ * imported and therefore not on screen.
+ */
+export async function placeTrackKeyInPlaylist(
+  playlistId: string,
+  trackKey: string,
+  afterKey: string | null
+): Promise<Playlist | null> {
+  const db = await getDB();
+  const playlist = await db.get('playlists', playlistId);
+  if (!playlist) return null;
+  if (!playlist.trackKeys.includes(trackKey)) return playlist;
+
+  const keys = playlist.trackKeys.filter((k) => k !== trackKey);
+  const after = afterKey === null ? -1 : keys.indexOf(afterKey);
+  if (afterKey !== null && after === -1) return playlist;
+
+  keys.splice(after + 1, 0, trackKey);
+  playlist.trackKeys = keys;
   await db.put('playlists', playlist);
   return playlist;
 }

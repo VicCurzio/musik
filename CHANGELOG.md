@@ -8,6 +8,15 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ## [Sin publicar]
 
+### Agregado
+
+- Dentro de una lista propia, cada canción se puede arrastrar a otro lugar desde las dos rayitas de la izquierda. Si la lista está sonando, lo que sigue respeta el orden nuevo.
+
+### Corregido
+
+- Al reproducir una canción desde el menú de una lista, seguía con cualquier otra de la biblioteca. Ahora sigue con la lista.
+- Al cerrar y volver a abrir la app, se olvidaba de la lista que estaba sonando y seguía con otras canciones. Ahora continúa donde estaba.
+- Con el modo aleatorio activado, una lista podía terminar antes de haber pasado por todas sus canciones.
 
 ## [1.4.0] - 2026-10-03
 

@@ -128,6 +128,10 @@ export interface PlaybackState {
   volume: number;
   shuffle: boolean;
   repeat: RepeatMode;
+  /** Claves de lo que se estaba reproduciendo, en orden. Null: toda la biblioteca. */
+  scopeKeys: string[] | null;
+  /** La lista propia de la que salieron esas claves, si salieron de una. */
+  scopePlaylistId: string | null;
 }
 
 export interface TrackStats {
