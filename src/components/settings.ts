@@ -503,7 +503,7 @@ function bindSettings(view: HTMLElement): void {
     const ok = await showConfirm({
       title: 'Vaciar biblioteca guardada',
       message:
-        'Se borran las copias que Musik guarda en el teléfono. Los archivos originales de tu música no se tocan.',
+        'Se borran las copias que Musik guarda en el teléfono. Los archivos originales de tu música no se tocan. Tus listas quedan vacías y se pierden los favoritos: si los querés conservar, exportá antes un respaldo.',
       confirmLabel: 'Vaciar',
       danger: true,
     });

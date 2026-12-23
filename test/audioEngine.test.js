@@ -173,6 +173,33 @@ describe('shuffle', () => {
 });
 
 describe('playlist scope', () => {
+  it('returns to the list after a queued song from outside it', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 2, 4], 0, 'lista');
+    engine.queueNext(3);
+    engine.next();
+    expect(engine.currentIndex).toBe(3);
+    engine.next();
+    expect(engine.currentIndex).toBe(2);
+  });
+
+  it('does not skip songs after a queued one from the same list', () => {
+    const engine = makeEngine();
+    engine.playScope([0, 1, 2, 3], 0, 'lista');
+    engine.queueNext(3);
+    engine.next();
+    engine.next();
+    expect(engine.currentIndex).toBe(1);
+  });
+
+  it('continues with the list when the playing song is deleted', () => {
+    const engine = makeEngine();
+    engine.playScope([4, 2, 0], 2, 'lista');
+    const expected = engine.tracks[0];
+    engine.removeTrackByKey(engine.tracks[2].key);
+    expect(engine.getCurrentTrack()).toBe(expected);
+  });
+
   it('follows the new order when the playing playlist is edited', () => {
     const engine = makeEngine();
     engine.playScope([0, 2, 4], 2, 'lista');

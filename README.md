@@ -122,9 +122,7 @@ npm run release -- minor --tag   # sube package.json, fecha el CHANGELOG y crea 
 ```
 
 La etiqueta de git es lo que hace verificable "esta es la versión que tenés":
-se puede volver a ese punto exacto. Hoy el repo está en `1.3.0` sin ninguna
-etiqueta creada — la primera se puede poner con `git tag -a v1.3.0 -m "v1.3.0"`
-sobre el commit que corresponda.
+se puede volver a ese punto exacto.
 
 ## Licencia
 

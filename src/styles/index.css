@@ -2214,6 +2214,64 @@ ul, ol {
   transform: scale(0.96);
 }
 
+/* ----- Track picker (usa las filas de la cola) ----- */
+.picker-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  font: inherit;
+}
+
+.picker-item.selected {
+  background: rgba(139, 92, 246, 0.14);
+}
+
+.picker-item .queue-info {
+  flex: 1;
+}
+
+.picker-check {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--text-tertiary);
+  border-radius: 50%;
+  color: transparent;
+}
+
+.picker-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.picker-item.selected .picker-check {
+  background: var(--accent-purple);
+  border-color: var(--accent-purple);
+  color: #fff;
+}
+
+.picker-confirm {
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.picker-confirm:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ----- Queue sheet ----- */
 .queue-head {
   display: flex;

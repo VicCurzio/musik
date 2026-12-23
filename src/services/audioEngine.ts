@@ -107,6 +107,8 @@ export class AudioEngine {
   private _listeners: Map<EngineEvent, Set<AnyListener>>;
   private _eqGraphReady: boolean;
   private _fadeLevel: number;
+  /** While a queued song plays: the one the list has to continue from. */
+  private _returnTrack: Track | null;
   private _fadeTimer: ReturnType<typeof setInterval> | null;
   private _fadingOutForEnd: boolean;
 
@@ -129,6 +131,7 @@ export class AudioEngine {
     this.scopePlaylistId = null;
     this.upNext = [];
     this._listeners = new Map();
+    this._returnTrack = null;
     this.volume = 1.0;
     this.playbackRate = 1;
 
@@ -206,6 +209,14 @@ export class AudioEngine {
     const wasCurrent = removedIndex === this.currentIndex;
     const wasPlaying = this.isPlaying;
 
+    // The one that follows in the list, not in the library: decided before the
+    // indices move.
+    const order = this._playOrder();
+    const pos = order.indexOf(this._scopeIndex());
+    const following = [...order.slice(pos + 1), ...order.slice(0, pos + 1)].find(
+      (i) => i !== removedIndex
+    );
+
     const [removed] = this.tracks.splice(removedIndex, 1);
     if (removed) this._releaseUrls([removed]);
 
@@ -223,16 +234,13 @@ export class AudioEngine {
     this.upNext = drop(this.upNext);
 
     if (wasCurrent) {
-      // Stay on the same position in the list: the next song slides into it.
       this.currentIndex = -1;
       this.audio.removeAttribute('src');
       this.audio.load();
       this._emit('trackChange', null);
 
-      const scope = this.getScopeIndices();
-      const fallback = scope.find((i) => i >= removedIndex) ?? scope[0];
-      if (wasPlaying && fallback !== undefined) {
-        void this.play(fallback);
+      if (wasPlaying && following !== undefined) {
+        void this.play(remap(following));
       }
     } else if (this.currentIndex > removedIndex) {
       this.currentIndex--;
@@ -268,9 +276,10 @@ export class AudioEngine {
     const next = [...indices];
     // If the song playing was just taken out of the list, keep its place until
     // it ends; otherwise there would be no way to tell which one comes next.
-    const pos = this.playbackScope.indexOf(this.currentIndex);
-    if (pos !== -1 && !next.includes(this.currentIndex)) {
-      next.splice(Math.min(pos, next.length), 0, this.currentIndex);
+    const current = this._scopeIndex();
+    const pos = this.playbackScope.indexOf(current);
+    if (pos !== -1 && !next.includes(current)) {
+      next.splice(Math.min(pos, next.length), 0, current);
     }
     if (!next.length) return;
 
@@ -296,6 +305,7 @@ export class AudioEngine {
     // Before the scope: the shuffle order starts from the current song, and
     // whatever lands ahead of it would never be played.
     this.currentIndex = start;
+    this._returnTrack = null;
     this.setPlaybackScope(indices, playlistId);
     void this.play(start);
   }
@@ -305,6 +315,20 @@ export class AudioEngine {
       return this.playbackScope.filter((i) => i >= 0 && i < this.tracks.length);
     }
     return this.tracks.map((_, i) => i);
+  }
+
+  /** The scope in the order it actually plays, shuffled or not. */
+  private _playOrder(): number[] {
+    const scope = this.getScopeIndices();
+    if (!this.shuffleMode || !this.shuffleOrder.length) return scope;
+    const inScope = new Set(scope);
+    return this.shuffleOrder.filter((i) => inScope.has(i));
+  }
+
+  /** Where the list stands: the current song, or the one a queued song interrupted. */
+  private _scopeIndex(): number {
+    const index = this._returnTrack ? this.tracks.indexOf(this._returnTrack) : -1;
+    return index !== -1 ? index : this.currentIndex;
   }
 
   // ---------------------------------------------------------------------------
@@ -339,6 +363,18 @@ export class AudioEngine {
     this._emit('upNextChange', this.getUpNextTracks());
   }
 
+  /** Play a queued song now, remembering where the list has to resume afterwards. */
+  playFromUpNext(position: number): void {
+    const [index] = this.upNext.splice(position, 1);
+    if (index === undefined) return;
+    this._emit('upNextChange', this.getUpNextTracks());
+
+    const from = this._scopeIndex();
+    const returnTrack = this.getScopeIndices().includes(from) ? (this.tracks[from] ?? null) : null;
+    void this.play(index);
+    this._returnTrack = returnTrack; // after play(), which clears it
+  }
+
   clearUpNext(): void {
     this.upNext = [];
     this._emit('upNextChange', []);
@@ -358,17 +394,13 @@ export class AudioEngine {
       position: i,
     }));
 
-    const scope = this.shuffleMode && this.shuffleOrder.length
-      ? this.shuffleOrder.filter((i) => this.getScopeIndices().includes(i))
-      : this.getScopeIndices();
-
-    const pos = scope.indexOf(this.currentIndex);
+    const scope = this._playOrder();
+    const pos = scope.indexOf(this._scopeIndex());
     const rest = pos === -1 ? scope : scope.slice(pos + 1);
     const wrapped = this.repeatMode === 'all' ? [...rest, ...scope.slice(0, Math.max(0, pos))] : rest;
 
     for (const i of wrapped) {
       if (result.length >= limit) break;
-      if (this.upNext.includes(i)) continue;
       const track = this.tracks[i];
       if (track) result.push({ track, source: 'scope', position: i });
     }
@@ -481,6 +513,7 @@ export class AudioEngine {
       if (!track) return;
 
       this.currentIndex = index;
+      this._returnTrack = null;
 
       if (!track.objectUrl) {
         track.objectUrl = URL.createObjectURL(track.file);
@@ -576,38 +609,25 @@ export class AudioEngine {
     }
 
     if (this.upNext.length) {
-      const nextIndex = this.upNext.shift();
-      this._emit('upNextChange', this.getUpNextTracks());
-      if (nextIndex !== undefined && nextIndex >= 0 && nextIndex < this.tracks.length) {
-        void this.play(nextIndex);
-        return;
-      }
+      this.playFromUpNext(0);
+      return;
     }
 
-    const pos = scope.indexOf(this.currentIndex);
+    const order = this._playOrder();
+    const pos = order.indexOf(this._scopeIndex());
     let nextIndex: number | undefined;
 
-    if (this.shuffleMode && this.shuffleOrder.length > 0) {
-      const scopedShuffle = this.shuffleOrder.filter((i) => scope.includes(i));
-      const posInShuffle = scopedShuffle.indexOf(this.currentIndex);
-      if (posInShuffle >= 0 && posInShuffle < scopedShuffle.length - 1) {
-        nextIndex = scopedShuffle[posInShuffle + 1];
-      } else if (this.repeatMode === 'all' && scopedShuffle.length > 0) {
-        nextIndex = scopedShuffle[0];
-      } else {
-        this.pause({ fade: false });
-        return;
-      }
-    } else if (pos >= 0 && pos < scope.length - 1) {
-      nextIndex = scope[pos + 1];
+    if (pos >= 0 && pos < order.length - 1) {
+      nextIndex = order[pos + 1];
     } else if (this.repeatMode === 'all') {
-      nextIndex = scope[0];
+      nextIndex = order[0];
     } else {
       this.pause({ fade: false });
       return;
     }
 
     if (nextIndex === undefined) return;
+    this._returnTrack = null;
     void this.play(nextIndex);
   }
 
@@ -620,30 +640,24 @@ export class AudioEngine {
       return;
     }
 
-    const pos = scope.indexOf(this.currentIndex);
+    const order = this._playOrder();
+    const pos = order.indexOf(this._scopeIndex());
     let prevIndex: number | undefined;
 
-    if (this.shuffleMode && this.shuffleOrder.length > 0) {
-      const scopedShuffle = this.shuffleOrder.filter((i) => scope.includes(i));
-      const posInShuffle = scopedShuffle.indexOf(this.currentIndex);
-      if (posInShuffle > 0) {
-        prevIndex = scopedShuffle[posInShuffle - 1];
-      } else if (this.repeatMode === 'all') {
-        prevIndex = scopedShuffle[scopedShuffle.length - 1];
-      } else {
-        this.audio.currentTime = 0;
-        return;
-      }
+    if (this._returnTrack && pos >= 0) {
+      // Going back from a queued song: the previous one is where the list was left.
+      prevIndex = order[pos];
     } else if (pos > 0) {
-      prevIndex = scope[pos - 1];
+      prevIndex = order[pos - 1];
     } else if (this.repeatMode === 'all') {
-      prevIndex = scope[scope.length - 1];
+      prevIndex = order[order.length - 1];
     } else {
       this.audio.currentTime = 0;
       return;
     }
 
     if (prevIndex === undefined) return;
+    this._returnTrack = null;
     void this.play(prevIndex);
   }
 

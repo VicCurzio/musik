@@ -8,6 +8,7 @@ import {
   renamePlaylist,
   deletePlaylist,
   addTrackKeyToPlaylist,
+  addTrackKeysToPlaylist,
   removeTrackKeyFromPlaylist,
   moveTrackKeyInPlaylist,
   placeTrackKeyInPlaylist,
@@ -41,6 +42,7 @@ import { getTrackKey, getTopLevelFolder, trackBelongsToFolder } from '../utils/t
 import { normalize, compareText, escapeHtml, escapeAttr, pluralTracks } from '../utils/text';
 import { overlayRoot } from '../utils/overlayRoot';
 import { showSheet, showConfirm, showPrompt, showForm, closeAllOverlays } from './dialogs';
+import { showTrackPicker } from './trackPicker';
 import { showToast } from '../main';
 import { closestFrom, qs, qsa, qsOrNull } from '../utils/dom';
 import type { Playlist, SortMode, Track } from '../types';
@@ -325,6 +327,21 @@ export async function handleImport(
   }
 
   overlay.classList.add('visible');
+  try {
+    await importFiles(all, files, overlay);
+  } catch (err) {
+    console.error('Error importando:', err);
+    showToast('No se pudo completar la importación', 'error');
+  } finally {
+    // Whatever happens, never leave the spinner covering the app.
+    overlay.classList.remove('visible');
+  }
+
+  await loadState();
+  renderContent();
+}
+
+async function importFiles(all: File[], files: File[], overlay: HTMLElement): Promise<void> {
   const textEl = qs(overlay, '.import-text');
   const detailEl = qs(overlay, '.import-detail');
 
@@ -333,7 +350,8 @@ export async function handleImport(
   detailEl.textContent = 'Letras y carátulas';
   const { lyricsByBase, coverByFolder } = await collectSidecars(all.filter((f) => !isAudioFile(f)));
 
-  const newTracks = [];
+  const newTracks: Track[] = [];
+  let failed = 0;
   const existingKeys = new Set(audioEngine.tracks.map((t) => t.key));
   let processed = 0;
 
@@ -354,6 +372,7 @@ export async function handleImport(
         });
       } catch (err) {
         console.error('WMA transcode error', err);
+        failed++;
         continue;
       }
     }
@@ -396,8 +415,15 @@ export async function handleImport(
     textEl.textContent = 'Guardando en el teléfono...';
     detailEl.textContent = `${newTracks.length} canciones`;
     audioEngine.addTracks(newTracks);
-    await persistTracks(newTracks);
-    await requestPersistentStorage();
+    let saved = true;
+    try {
+      await persistTracks(newTracks);
+      await requestPersistentStorage();
+    } catch (err) {
+      // Usually a full phone: they play now, but will be gone on the next open.
+      console.error('No se pudieron guardar las canciones:', err);
+      saved = false;
+    }
 
     // Levelling runs afterwards, in the background: it decodes each file, which
     // is far too slow to keep the import spinner up for.
@@ -405,18 +431,22 @@ export async function handleImport(
       await updateTrackGain(track.id, result.gainDb);
     });
 
+    if (!saved) {
+      showToast('No se pudieron guardar: revisá si queda espacio. Suenan hasta cerrar la app', 'error');
+      return;
+    }
+
     const withLyrics = newTracks.filter((t) => t.lyrics).length;
     showToast(
       `${pluralTracks(newTracks.length)} agregada${newTracks.length === 1 ? '' : 's'}` +
-        (withLyrics ? ` · ${withLyrics} con letra` : '')
+        (withLyrics ? ` · ${withLyrics} con letra` : '') +
+        (failed ? ` · ${failed} no se pudo leer` : '')
     );
+  } else if (failed) {
+    showToast(`No se pudo leer ${pluralTracks(failed)}`, 'error');
   } else {
     showToast('No hay canciones nuevas (ya estaban importadas)', 'error');
   }
-
-  overlay.classList.remove('visible');
-  await loadState();
-  renderContent();
 }
 
 /**
@@ -970,10 +1000,10 @@ function bindCreatePlaylist(listEl: HTMLElement): void {
       confirmLabel: 'Crear',
     });
     if (!name) return;
-    await createPlaylist(name);
-    await loadState();
+    const playlist = await createPlaylist(name);
     showToast(`Lista "${name}" creada`);
-    renderContent();
+    // Straight into it: an empty list is there to be filled.
+    window.__musikNavigate('library', ['playlist', playlist.id]);
   });
 }
 
@@ -1042,13 +1072,44 @@ function renderPlaylistTracks(listEl: HTMLElement, playlistId: string | null): v
     listEl.innerHTML = `
       <div class="empty-library">
         <p>Esta lista está vacía o las canciones aún no están importadas.</p>
-        <p class="empty-hint">Importa tus MP3 y usa ⋮ → Añadir a lista.</p>
+        <p class="empty-hint">Tocá "Agregar canciones" para elegir varias de una vez.</p>
       </div>
     `;
+  } else {
+    renderTrackItems(listEl, tracks, { playlistId });
+  }
+
+  listEl.insertAdjacentHTML(
+    'afterbegin',
+    `<button type="button" class="btn-create-playlist" id="btnAddTracks">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Agregar canciones
+    </button>`
+  );
+  qs(listEl, '#btnAddTracks').addEventListener('click', () => void addTracksToPlaylist(pl));
+}
+
+/** Pick several songs from the library and append them to the list. */
+async function addTracksToPlaylist(pl: Playlist): Promise<void> {
+  const current = playlistsCache.find((p) => p.id === pl.id) ?? pl;
+  const already = new Set(current.trackKeys);
+  const available = applySort(audioEngine.tracks.filter((t) => !already.has(t.key)));
+
+  if (!available.length) {
+    showToast(
+      audioEngine.tracks.length ? 'Ya están todas en la lista' : 'Primero importá canciones',
+      'error'
+    );
     return;
   }
 
-  renderTrackItems(listEl, tracks, { playlistId });
+  const keys = await showTrackPicker(current.name, available);
+  if (!keys?.length) return;
+
+  await addTrackKeysToPlaylist(pl.id, keys);
+  await loadState();
+  renderContent();
+  showToast(`${pluralTracks(keys.length)} en "${current.name}"`);
 }
 
 // ---------------------------------------------------------------------------

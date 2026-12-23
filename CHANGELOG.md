@@ -10,10 +10,19 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ### Agregado
 
+- Botón "Agregar canciones" dentro de cada lista: se eligen varias de una vez, con buscador, en lugar de ir una por una desde el menú.
 - Dentro de una lista propia, cada canción se puede arrastrar a otro lugar desde las dos rayitas de la izquierda. Si la lista está sonando, lo que sigue respeta el orden nuevo.
+
+### Cambiado
+
+- Al crear una lista se entra directo en ella, para empezar a llenarla.
+- Antes de vaciar la biblioteca, la app avisa que también se pierden los favoritos y el contenido de las listas.
 
 ### Corregido
 
+- Después de una canción puesta con "Reproducir a continuación", la música vuelve al punto de la lista donde estaba. Antes podía detenerse o saltearse canciones.
+- Al eliminar la canción que está sonando, sigue la próxima de la lista y no otra cualquiera.
+- Si falla una importación, por ejemplo por falta de espacio, la app avisa en vez de quedarse trabada en la pantalla de carga.
 - Al reproducir una canción desde el menú de una lista, seguía con cualquier otra de la biblioteca. Ahora sigue con la lista.
 - Al cerrar y volver a abrir la app, se olvidaba de la lista que estaba sonando y seguía con otras canciones. Ahora continúa donde estaba.
 - Con el modo aleatorio activado, una lista podía terminar antes de haber pasado por todas sus canciones.

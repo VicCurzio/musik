@@ -85,11 +85,8 @@ export function showQueueSheet(): Promise<unknown> {
           if (closestFrom(e, '.queue-actions')) return;
           const entry = audioEngine.getUpcoming(40)[Number(item.dataset.play)];
           if (!entry) return;
-          const index = audioEngine.findIndexByKey(entry.track.key);
-          if (index !== -1) {
-            if (entry.source === 'upNext') audioEngine.removeFromUpNext(entry.position);
-            void audioEngine.play(index);
-          }
+          if (entry.source === 'upNext') audioEngine.playFromUpNext(entry.position);
+          else void audioEngine.play(entry.position);
           close(null);
         });
       }

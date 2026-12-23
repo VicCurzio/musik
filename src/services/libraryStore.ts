@@ -446,13 +446,19 @@ export async function addTrackKeyToPlaylist(
   playlistId: string,
   trackKey: string
 ): Promise<Playlist | null> {
+  return addTrackKeysToPlaylist(playlistId, [trackKey]);
+}
+
+/** Append several tracks at once, skipping the ones already there. */
+export async function addTrackKeysToPlaylist(
+  playlistId: string,
+  trackKeys: string[]
+): Promise<Playlist | null> {
   const db = await getDB();
   const playlist = await db.get('playlists', playlistId);
   if (!playlist) return null;
-  if (!playlist.trackKeys.includes(trackKey)) {
-    playlist.trackKeys.push(trackKey);
-    await db.put('playlists', playlist);
-  }
+  playlist.trackKeys = [...new Set([...playlist.trackKeys, ...trackKeys])];
+  await db.put('playlists', playlist);
   return playlist;
 }
 
