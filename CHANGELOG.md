@@ -8,6 +8,9 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ## [Sin publicar]
 
+
+## [1.5.0] - 2026-12-23
+
 ### Agregado
 
 - Botón "Agregar canciones" dentro de cada lista: se eligen varias de una vez, con buscador, en lugar de ir una por una desde el menú.
