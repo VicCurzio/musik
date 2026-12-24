@@ -14,7 +14,7 @@
   --bg-gradient: linear-gradient(135deg, #0d0b1a 0%, #1a0a2e 50%, #16213e 100%);
   --text-primary: rgb(var(--text-rgb));
   --text-secondary: rgba(var(--tint-rgb), 0.6);
-  --text-tertiary: rgba(var(--tint-rgb), 0.35);
+  --text-tertiary: rgba(var(--tint-rgb), 0.55);
   --surface: rgba(var(--tint-rgb), 0.05);
   --surface-border: rgba(var(--tint-rgb), 0.08);
   --surface-hover: rgba(var(--tint-rgb), 0.08);
@@ -1066,7 +1066,7 @@ ul, ol {
   color: var(--text-secondary);
 }
 
-.no-track h2 {
+.no-track h1 {
   font-size: 18px;
   font-weight: 500;
 }
@@ -2013,6 +2013,8 @@ ul, ol {
   --tint-rgb: 24, 18, 45;
   --text-rgb: 24, 18, 45;
   --bg-gradient: linear-gradient(135deg, #f7f5fc 0%, #efeaf9 50%, #e9eef9 100%);
+  --text-secondary: rgba(var(--tint-rgb), 0.72);
+  --text-tertiary: rgba(var(--tint-rgb), 0.65);
   --surface: rgba(var(--tint-rgb), 0.045);
   --surface-border: rgba(var(--tint-rgb), 0.1);
   --surface-hover: rgba(var(--tint-rgb), 0.08);
@@ -2939,7 +2941,7 @@ ul, ol {
     height: 30px;
   }
 
-  .desktop-aside h1 {
+  .desktop-aside .aside-title {
     font-size: 34px;
     font-weight: 700;
     letter-spacing: -0.02em;
@@ -3101,5 +3103,19 @@ ul, ol {
     background:
       radial-gradient(900px 700px at 18% 12%, rgba(139, 92, 246, 0.16), transparent 65%),
       radial-gradient(800px 600px at 82% 88%, rgba(6, 182, 212, 0.12), transparent 65%);
+  }
+}
+
+/* ----- Menos movimiento, para quien lo pide en su sistema ----- */
+
+/* Se acortan a un instante en vez de sacarlas: varias dejan puesto su estado final. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

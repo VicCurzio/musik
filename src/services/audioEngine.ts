@@ -122,6 +122,8 @@ export class AudioEngine {
   stopAtEnd: (() => void) | null = null;
   private _fadeTimer: ReturnType<typeof setInterval> | null;
   private _fadingOutForEnd: boolean;
+  /** The track the audio element was last pointed at. */
+  private _sourceTrack: Track | null = null;
 
   constructor() {
     this.audio = new Audio();
@@ -533,13 +535,8 @@ export class AudioEngine {
     if (this.getCurrentTrack() !== track) return;
 
     if (typeof index === 'number') {
-      if (!track.objectUrl) {
-        track.objectUrl = URL.createObjectURL(track.file);
-      }
-
       this._fadingOutForEnd = false;
-      this.audio.src = track.objectUrl;
-      this.audio.load();
+      this._loadSource(track);
       this.audio.playbackRate = this.playbackRate;
       this._updateMediaSession();
     }
@@ -577,12 +574,7 @@ export class AudioEngine {
     if (!track) return;
 
     this.currentIndex = index;
-    if (!track.objectUrl) {
-      track.objectUrl = URL.createObjectURL(track.file);
-    }
-
-    this.audio.src = track.objectUrl;
-    this.audio.load();
+    this._loadSource(track);
     this.audio.playbackRate = this.playbackRate;
 
     const seek = () => {
@@ -762,6 +754,20 @@ export class AudioEngine {
   // Internal
   // ---------------------------------------------------------------------------
 
+  /** Point the audio element at a track, and let go of the URL of the one before. */
+  private _loadSource(track: Track): void {
+    const previous = this._sourceTrack;
+    track.objectUrl ??= URL.createObjectURL(track.file);
+    this.audio.src = track.objectUrl;
+    this.audio.load();
+    this._sourceTrack = track;
+
+    if (previous?.objectUrl && previous !== track) {
+      URL.revokeObjectURL(previous.objectUrl);
+      previous.objectUrl = null;
+    }
+  }
+
   /** Leave the player empty. `load()` drops the pending "pause" event, so it is said here. */
   private _unload(): void {
     this._setFadeLevel(1);
@@ -794,6 +800,7 @@ export class AudioEngine {
     for (const track of tracks) {
       if (!track) continue;
       if (track.objectUrl) URL.revokeObjectURL(track.objectUrl);
+      track.objectUrl = null;
       if (track.artworkUrl?.startsWith('blob:')) URL.revokeObjectURL(track.artworkUrl);
     }
   }

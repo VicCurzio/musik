@@ -8,6 +8,16 @@ Lo que está en `Sin publicar` se muestra recién cuando se corre `npm run relea
 
 ## [Sin publicar]
 
+### Agregado
+
+- En Ajustes se pueden apagar los atajos de teclado.
+- Con el foco en la barra de la canción, Inicio, Fin, Re Pág y Av Pág también la mueven.
+- Si tu dispositivo pide menos movimiento, la app deja de animarse.
+
+### Arreglado
+
+- Los textos más tenues se leen mejor, sobre todo en el tema claro.
+- Después de importar archivos WMA, la app libera la memoria que usó para convertirlos.
 
 ## [1.6.0] - 2026-12-23
 

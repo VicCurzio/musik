@@ -13,6 +13,7 @@ import { showQueueSheet } from './queueSheet';
 import { activeLyricIndex } from '../services/lyrics';
 import { escapeHtml } from '../utils/text';
 import { qs, qsOrNull, qsa } from '../utils/dom';
+import { seekTargetForKey } from '../utils/shortcuts';
 import { showToast } from '../main';
 import type { RepeatMode } from '../types';
 import type { SheetItem } from './dialogs';
@@ -85,7 +86,7 @@ function shellHtml() {
   return `
     <div class="no-track" id="playerEmpty" hidden>
       <div class="empty-disc">${svgs.note}</div>
-      <h2>No hay música sonando</h2>
+      <h1>No hay música sonando</h1>
       <p>Elegí una canción de tu biblioteca.</p>
       <button type="button" class="btn-demo-primary" id="btnGoLibrary">Ir a la biblioteca</button>
     </div>
@@ -100,7 +101,7 @@ function shellHtml() {
 
       <div class="player-info">
         <div class="player-info-text">
-          <div class="player-title" id="playerTitle"></div>
+          <h1 class="player-title" id="playerTitle"></h1>
           <div class="player-artist" id="playerArtist"></div>
         </div>
         <button type="button" class="btn-favorite" id="btnFavorite" aria-label="Favorita">${svgs.heart}</button>
@@ -222,6 +223,20 @@ function bindSeek(signal: AbortSignal): void {
 
   bar.addEventListener('pointerup', stop, { signal });
   bar.addEventListener('pointercancel', stop, { signal });
+
+  bar.addEventListener(
+    'keydown',
+    (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const { currentTime, duration } = audioEngine.getProgress();
+      const target = duration ? seekTargetForKey(e.key, currentTime, duration) : null;
+      if (target === null) return;
+      // Marks the key as used, so the global shortcuts leave it alone.
+      e.preventDefault();
+      audioEngine.seek(target);
+    },
+    { signal }
+  );
 }
 
 /** Swipe the artwork left/right to change song. */
@@ -374,7 +389,9 @@ function paintLyricsProgress() {
 
   current.classList.add('active');
   const target = current.offsetTop - panel.clientHeight / 2 + current.clientHeight / 2;
-  panel.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+  // An explicit 'smooth' would win over the reduced-motion rule in the CSS.
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  panel.scrollTo({ top: Math.max(0, target), behavior: reduced ? 'instant' : 'smooth' });
 }
 
 // ---------------------------------------------------------------------------

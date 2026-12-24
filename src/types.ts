@@ -116,6 +116,8 @@ export interface Settings {
   fadeEnabled: boolean;
   normalizeVolume: boolean;
   bigControls: boolean;
+  /** Atajos de una sola tecla. */
+  shortcutsEnabled: boolean;
   sortMode: SortMode;
 }
 

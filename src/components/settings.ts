@@ -25,6 +25,7 @@ import { showConfirm, closeAllOverlays } from './dialogs';
 import { showFullChangelog } from './whatsNew';
 import { APP_VERSION } from '../services/changelog';
 import { qsa, qsOrNull } from '../utils/dom';
+import { setShortcutsEnabled } from '../utils/shortcuts';
 import type { AccentKey } from '../utils/theme';
 import type { ThemePreference } from '../types';
 
@@ -98,6 +99,21 @@ async function render() {
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="bigControls" aria-label="Controles grandes" ${settings.bigControls ? 'checked' : ''}>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="settings-item">
+          <div class="item-left">
+            <div class="item-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+            </div>
+            <div>
+              <div class="item-label">Atajos de teclado</div>
+              <div class="item-sublabel">Espacio, flechas y las letras N, P, S y R controlan la música</div>
+            </div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="shortcutsEnabled" aria-label="Atajos de teclado" ${settings.shortcutsEnabled ? 'checked' : ''}>
             <span class="toggle-slider"></span>
           </label>
         </div>
@@ -462,6 +478,12 @@ function bindSettings(view: HTMLElement): void {
     await saveSettings({ bigControls: checked });
   });
 
+  qsOrNull<HTMLInputElement>(view, '#shortcutsEnabled')?.addEventListener('change', async (e) => {
+    const checked = (e.currentTarget as HTMLInputElement).checked;
+    setShortcutsEnabled(checked);
+    await saveSettings({ shortcutsEnabled: checked });
+  });
+
   view.querySelector('#btnChangelog')?.addEventListener('click', () => showFullChangelog());
 
   // ----- Library -----
@@ -546,6 +568,7 @@ async function handleImport(file: File): Promise<void> {
     const settings = await getSettings();
     applyTheme(settings.theme, settings.accent as AccentKey);
     document.documentElement.classList.toggle('big-controls', !!settings.bigControls);
+    setShortcutsEnabled(settings.shortcutsEnabled);
 
     showToast(`${result.playlists} lista${result.playlists === 1 ? '' : 's'} importada${result.playlists === 1 ? '' : 's'}`);
     render();

@@ -63,6 +63,18 @@ async function loadFFmpeg(): Promise<FFmpeg> {
   }
 }
 
+/**
+ * Cierra ffmpeg al terminar una importación: su worker y su memoria WASM quedaban
+ * vivos hasta cerrar la app. La próxima importación con WMA lo vuelve a cargar,
+ * desde la caché del service worker.
+ */
+export function releaseTranscoder(): void {
+  ffmpegInstance?.terminate();
+  ffmpegInstance = null;
+  loadingPromise = null;
+  currentProgress = undefined;
+}
+
 /** Transcode a WMA file to WAV format. */
 export async function transcodeWma(file: File, onProgress?: ProgressCallback): Promise<Blob> {
   const ffmpeg = await loadFFmpeg();
