@@ -1,6 +1,6 @@
 import { audioEngine } from '../services/audioEngine';
 import { parseMetadata } from '../services/metadataParser';
-import { isWmaFile, transcodeWma } from '../services/transcoder';
+import { isWmaFile, releaseTranscoder, transcodeWma } from '../services/transcoder';
 import {
   persistTracks,
   getPlaylists,
@@ -382,6 +382,7 @@ export async function handleImport(
   } finally {
     // Whatever happens, never leave the spinner covering the app.
     importing = false;
+    releaseTranscoder();
     overlay.classList.remove('visible');
     // The screen it belonged to is gone (the user went back meanwhile).
     if (overlay !== overlayRef) overlay.remove();

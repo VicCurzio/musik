@@ -32,6 +32,7 @@ import { hasOpenOverlay } from './components/dialogs';
 import { showWhatsNewIfUpdated } from './components/whatsNew';
 import { applyTheme, ACCENTS, type AccentKey } from './utils/theme';
 import { overlayRoot } from './utils/overlayRoot';
+import { areShortcutsEnabled, setShortcutsEnabled } from './utils/shortcuts';
 import { qsa } from './utils/dom';
 
 // ----- State -----
@@ -76,7 +77,7 @@ function initApp() {
   if (!app) return;
 
   app.innerHTML = `
-    <div id="view-container" tabindex="-1"></div>
+    <main id="view-container" tabindex="-1"></main>
     <div id="mini-player-container"></div>
     <nav class="bottom-nav">
       <button type="button" class="nav-item" data-view="library">
@@ -264,6 +265,8 @@ function setupKeyboardShortcuts() {
     // With a sheet or dialog open, the keys belong to it.
     if (hasOpenOverlay()) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // The focused control already used this key.
+    if (e.defaultPrevented || !areShortcutsEnabled()) return;
 
     const { currentTime } = audioEngine.getProgress();
     let handled = true;
@@ -335,6 +338,7 @@ async function bootstrapLibrary() {
     audioEngine.setFadeEnabled(settings.fadeEnabled !== false);
     audioEngine.setNormalizeEnabled(settings.normalizeVolume !== false);
     document.documentElement.classList.toggle('big-controls', !!settings.bigControls);
+    setShortcutsEnabled(settings.shortcutsEnabled);
 
     const tracks = await loadAllTracks();
     loaded = true;

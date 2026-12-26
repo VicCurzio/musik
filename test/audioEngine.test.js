@@ -293,3 +293,46 @@ describe('playback rate', () => {
     expect(engine.playbackRate).toBe(0.5);
   });
 });
+
+describe('audio URLs', () => {
+  let live;
+
+  beforeEach(() => {
+    live = new Set();
+    let count = 0;
+    URL.createObjectURL = () => {
+      const url = `blob:${++count}`;
+      live.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => live.delete(url);
+    HTMLMediaElement.prototype.load = vi.fn();
+    HTMLMediaElement.prototype.play = vi.fn(async () => {});
+  });
+
+  function makeRealEngine() {
+    const engine = new AudioEngine();
+    engine.eqEnabled = false;
+    engine.fadeEnabled = false;
+    engine.tracks = makeTracks(3);
+    return engine;
+  }
+
+  it('keeps only the URL of the current song', async () => {
+    const engine = makeRealEngine();
+    engine.cue(0);
+    await engine.play(1);
+    await engine.play(2);
+    expect([...live]).toEqual([engine.audio.src]);
+  });
+
+  it('plays a song again after its URL was let go', async () => {
+    const engine = makeRealEngine();
+    await engine.play(0);
+    await engine.play(1);
+    await engine.play(0);
+    expect(live.has(engine.audio.src)).toBe(true);
+    await engine.play(0);
+    expect(live.has(engine.audio.src)).toBe(true);
+  });
+});

@@ -60,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fadeEnabled: true,
   normalizeVolume: true,
   bigControls: false,
+  shortcutsEnabled: true,
   sortMode: 'title', // 'title' | 'artist' | 'album' | 'recent'
 };
 
